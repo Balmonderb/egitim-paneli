@@ -9,7 +9,16 @@ const BOS = () => ({
   ilerleme: {}, plan: {}, girisler: [], gorulenDuyurular: [], xp: 0, kartlar: {}, oyunlar: [], rekorlar: {}, enIyiSeri: 0, olusturma: new Date().toISOString()
 });
 
-let fb = null, uid = null, veri = null, kayitZamanlayici = null;
+let fb = null, uid = null, veri = null, kayitZamanlayici = null, bekleyen = false, dinleKapat = null, belgeVar = false;
+// Admin hesabı (erbey). Firestore kuralları da aynı UID'ye tüm profilleri açar.
+export const ADMIN_UID = "rLHeWeYRPgcf27vZQ9cYuaY6nPI2";
+export const adminMi = () => !DEMO && uid === ADMIN_UID;
+// Onay durumu: "onayli" | "bekliyor" | "red". Onay alanı olmayan eski profiller onaylı sayılır.
+export function onayDurumu() {
+  if (DEMO || adminMi()) return "onayli";
+  if (!belgeVar) return "bekliyor";
+  return veri.onay || "onayli";
+}
 const dinleyiciler = new Set();
 
 async function fbYukle() {
@@ -44,7 +53,15 @@ export async function oturumBekle() {
 async function bulutOku() {
   const { fs, D } = fb;
   const s = await fs.getDoc(fs.doc(D, "kullanicilar", uid));
-  veri = { ...BOS(), ...(s.exists() ? s.data() : {}) };
+  belgeVar = s.exists();
+  veri = { ...BOS(), ...(belgeVar ? s.data() : {}) };
+  // Admin bu profili değiştirirse açık uygulama da yeni veriyi alır (eski veriyle üzerine yazmaz).
+  if (!dinleKapat) dinleKapat = fs.onSnapshot(fs.doc(D, "kullanicilar", uid), (d) => {
+    if (bekleyen || d.metadata.hasPendingWrites || !d.exists()) return;
+    belgeVar = true;
+    veri = { ...BOS(), ...d.data() };
+    dinleyiciler.forEach((f) => f(veri));
+  });
 }
 
 // Beni hatırla: açıksa oturum telefonda kalır (otomatik giriş), kapalıysa uygulama kapanınca çıkış yapılır.
@@ -62,8 +79,10 @@ export async function kayitOl(ad, sifre, pin, hatirla = true) {
   await kalicilik(hatirla);
   const c = await auth.createUserWithEmailAndPassword(A, eposta(ad), sifre);
   uid = c.user.uid;
-  veri = { ...BOS(), kullaniciAdi: ad.trim(), veliPin: pin };
+  // Yeni hesaplar admin onayı bekler (Firestore kuralı da bunu zorunlu kılar).
+  veri = { ...BOS(), kullaniciAdi: ad.trim(), veliPin: pin, onay: "bekliyor" };
   await fs.setDoc(fs.doc(D, "kullanicilar", uid), veri);
+  belgeVar = true;
 }
 
 export async function girisYap(ad, sifre, hatirla = true) {
@@ -85,13 +104,14 @@ export const al = () => veri;
 export function guncelle(degistir) {
   degistir(veri);
   dinleyiciler.forEach((f) => f(veri));
+  bekleyen = true;
   clearTimeout(kayitZamanlayici);
   kayitZamanlayici = setTimeout(yaz, 800);
 }
 
 async function yaz() {
   if (DEMO) { localStorage.setItem("ep_demo", JSON.stringify(veri)); return; }
-  try { await fb.fs.setDoc(fb.fs.doc(fb.D, "kullanicilar", uid), veri); }
+  try { await fb.fs.setDoc(fb.fs.doc(fb.D, "kullanicilar", uid), veri); bekleyen = false; }
   catch (e) { console.error(e); window.dispatchEvent(new CustomEvent("ep-hata", { detail: "Kaydedilemedi, internet bağlantını kontrol et." })); }
 }
 
@@ -126,3 +146,22 @@ export function resimKucult(dosya, boyut = 256, kalite = 0.8) {
     r.onerror = rej; r.readAsDataURL(dosya);
   });
 }
+
+// ---------- Admin işlemleri (sadece ADMIN_UID; kurallar da bunu zorunlu kılar) ----------
+export async function tumKullanicilar() {
+  const { fs, D } = fb;
+  const q = await fs.getDocs(fs.collection(D, "kullanicilar"));
+  return q.docs.map((d) => ({ uid: d.id, ...BOS(), ...d.data() }));
+}
+export async function kullaniciGuncelle(kuid, alanlar) {
+  const { fs, D } = fb;
+  await fs.setDoc(fs.doc(D, "kullanicilar", kuid), alanlar, { merge: true });
+  if (kuid === uid) Object.assign(veri, alanlar);
+}
+export const SIFIRLAMA = {
+  ilerleme: () => ({ ilerleme: {}, cozumler: 0 }),
+  yanlis: () => ({ yanlislar: [] }),
+  oyun: () => ({ xp: 0, kartlar: {}, oyunlar: [], rekorlar: {}, enIyiSeri: 0 }),
+  giris: () => ({ girisler: [] }),
+  hepsi: () => { const b = BOS(); delete b.kullaniciAdi; delete b.veliPin; delete b.olusturma; return b; }
+};

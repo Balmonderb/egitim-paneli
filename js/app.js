@@ -75,7 +75,7 @@ function ust(baslik, geri = "#/", ek = "") {
   return `<div class="ust"><a class="ikon-btn" href="${geri}" aria-label="Geri">${ik("geri")}</a><div class="baslik"><h1>${esc(baslik)}</h1></div>${ek}</div>`;
 }
 function nav(aktif) {
-  const o = [["#/", "ev", "Ana Sayfa"], ["#/hazirlik", "kep", "Hazırlık"], ["#/oyunlar", "oyun", "Oyunlar"], ["#/takvim", "takvim", "Takvim"], ["#/yanlislar", "defter", "Yanlışlar"], ["#/veli", "kisi", "Veli"]];
+  const o = [["#/", "ev", "Ana Sayfa"], ["#/hazirlik", "kep", "Hazırlık"], ["#/oyunlar", "oyun", "Oyunlar"], ["#/takvim", "takvim", "Takvim"], ["#/yanlislar", "defter", "Yanlışlar"], St.adminMi() ? ["#/admin", "kisi", "Admin"] : ["#/veli", "kisi", "Veli"]];
   return `<nav class="alt">${o.map(([h, i, a]) => `<a href="${h}" class="${aktif === h ? "aktif" : ""}">${ik(i)}${a}</a>`).join("")}</nav>`;
 }
 function ciz(html, aktif) { app.innerHTML = html + (aktif !== undefined ? nav(aktif) : ""); window.scrollTo(0, 0); }
@@ -161,6 +161,12 @@ function anaSayfa() {
     </div>
     ${icerik().not ? `<p class="muted kucuk">${esc(icerik().not)}</p>` : ""}
   </div>`, "#/");
+  if (St.adminMi()) St.tumKullanicilar().then((l) => {
+    const n = l.filter((k) => k.onay === "bekliyor").length; if (!n || location.hash.replace(/^#\/?/, "")) return;
+    const b = document.createElement("a"); b.className = "bildirim"; b.href = "#/admin";
+    b.innerHTML = `<span class="zil">${ik("kisi", 18)}</span><span><b>${n} hesap onay bekliyor</b> → Admin</span>`;
+    document.querySelector(".sayfa .ust")?.after(b);
+  }).catch(() => {});
 }
 
 // ---------- Ders → Ünite → Konu ----------
@@ -623,10 +629,74 @@ function esSag(id, btn) {
 }
 function oyunBasla(tur, kp) { clearInterval(oyunZaman); ({ kart: kartBaslat, dy: dyBaslat, es: esBaslat })[tur]?.(kp); }
 
+// ---------- Admin ekranı (sadece erbey) ----------
+const SIFIRLAMA_AD = { ilerleme: "Konu ilerlemesi ve çözülen sorular", yanlis: "Yanlış Defteri", oyun: "Oyunlar, XP, kartlar ve rekorlar", giris: "Giriş geçmişi", hepsi: "Profilin tamamı (kullanıcı adı ve PIN hariç)" };
+function kisaOzet(k) {
+  const top = Object.values(k.ilerleme || {}).reduce((a, p) => ({ d: a.d + p.d, y: a.y + p.y }), { d: 0, y: 0 });
+  const son = k.girisler.length ? new Date(k.girisler[k.girisler.length - 1]) : null;
+  return { top, son, basari: top.d + top.y ? Math.round((top.d / (top.d + top.y)) * 100) : 0, hafta: k.girisler.filter((x) => Date.now() - new Date(x) < 7 * 864e5).length };
+}
+async function adminSayfasi(kuid) {
+  if (!St.adminMi()) { location.hash = "#/"; return; }
+  ciz(`<div class="sayfa">${ust("Admin", "#/")}<div class="bos">Profiller yükleniyor…</div></div>`, "#/admin");
+  let liste;
+  try { liste = await St.tumKullanicilar(); }
+  catch (e) { return ciz(`<div class="sayfa">${ust("Admin", "#/")}<div class="uyari">Profiller okunamadı: ${esc(e.message)}</div></div>`, "#/admin"); }
+  const ogrenciler = liste.filter((k) => k.uid !== St.ADMIN_UID);
+  if (kuid) { const k = liste.find((x) => x.uid === kuid); if (k) return adminDetay(k, ogrenciler); }
+  const bekleyenler = ogrenciler.filter((k) => k.onay === "bekliyor"), redler = ogrenciler.filter((k) => k.onay === "red");
+  const onayli = ogrenciler.filter((k) => !k.onay || k.onay === "onayli");
+  const onayKart = (k, red) => `<div class="liste-oge" style="flex-wrap:wrap"><div style="flex:1;min-width:140px"><b>${esc(k.kullaniciAdi || "(adsız)")}</b><div class="muted kucuk">${red ? "Reddedildi" : "Kayıt: " + new Date(k.olusturma).toLocaleString("tr-TR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</div></div>
+    ${red ? "" : `<button class="btn kucuk tehlike" onclick="EP.adminOnay('${k.uid}','red')">Reddet</button>`}<button class="btn kucuk" style="background:var(--ok);color:#fff" onclick="EP.adminOnay('${k.uid}','onayli')">Onayla</button></div>`;
+  ciz(`<div class="sayfa"><div class="ust">${avatar()}<div class="baslik"><h1>Admin</h1><div class="muted kucuk">${onayli.length} onaylı profil</div></div></div>
+    ${bekleyenler.length ? `<h2>Onay bekleyenler (${bekleyenler.length})</h2>${bekleyenler.map((k) => onayKart(k)).join("")}` : ""}
+    <h2>Profiller</h2>
+    ${onayli.map((k) => { const o = kisaOzet(k);
+      return `<a class="liste-oge" href="#/admin/${k.uid}"><span class="avatar" style="width:48px;height:48px;${k.foto ? `background-image:url(${k.foto})` : ""}">${k.foto ? "" : esc((k.kullaniciAdi || "?").slice(0, 1).toLocaleUpperCase("tr"))}</span>
+        <div style="flex:1;min-width:0"><b>${esc(k.kullaniciAdi || "(adsız)")}</b><div class="muted kucuk">${k.sinif}. sınıf · ${k.girisler.length} giriş · son: ${o.son ? o.son.toLocaleString("tr-TR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—"}</div>
+        <div class="muted kucuk">${o.top.d + o.top.y} soru · %${o.basari} başarı · Sv. ${seviye(k.xp)} (${k.xp || 0} XP)</div></div></a>`; }).join("") || `<div class="bos">Henüz öğrenci profili yok.</div>`}
+  </div>`, "#/admin");
+}
+function adminDetay(k, ogrenciler) {
+  const o = kisaOzet(k), digerleri = ogrenciler.filter((x) => x.uid !== k.uid);
+  ciz(`<div class="sayfa">${ust(k.kullaniciAdi || "Profil", "#/admin")}
+    <div class="istat">
+      <div class="kart"><div class="muted kucuk" style="font-weight:800">Toplam giriş</div><div class="sayi">${k.girisler.length}</div></div>
+      <div class="kart"><div class="muted kucuk" style="font-weight:800">Son 7 gün</div><div class="sayi">${o.hafta}</div></div>
+      <div class="kart"><div class="muted kucuk" style="font-weight:800">Çözülen soru</div><div class="sayi">${o.top.d + o.top.y}</div></div>
+      <div class="kart"><div class="muted kucuk" style="font-weight:800">Başarı</div><div class="sayi">%${o.basari}</div></div>
+    </div>
+    <div class="kart kucuk" style="line-height:1.6">Son giriş: <b>${o.son ? o.son.toLocaleString("tr-TR") : "—"}</b><br>Seviye <b>${seviye(k.xp)}</b> (${k.xp || 0} XP) · Yanlış Defteri <b>${k.yanlislar.length}</b> · Sınav <b>${k.sinavlar.length}</b> · Eklenen soru <b>${k.kendiSorular.length}</b></div>
+    <div class="kart sutun"><h3>Sınıf</h3><div class="sekmeler"><button class="${k.sinif === 11 ? "aktif" : ""}" onclick="EP.adminSinif('${k.uid}',11)">11. sınıf</button><button class="${k.sinif === 12 ? "aktif" : ""}" onclick="EP.adminSinif('${k.uid}',12)">12. sınıf</button></div></div>
+    <div class="kart sutun"><h3>Sıfırla</h3><p class="muted kucuk" style="margin:0">Sıfırlanan veri geri getirilemez.</p>
+      ${Object.entries(SIFIRLAMA_AD).map(([t, ad]) => `<button class="btn ${t === "hepsi" ? "tehlike" : "cizgi"}" onclick="EP.adminSifirla('${k.uid}','${t}')">${esc(ad)}</button>`).join("")}</div>
+    <form class="form kart pin" id="apf"><h3>Veli PIN'ini değiştir</h3><input name="pin" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required placeholder="Yeni PIN"><button class="btn ikincil" type="submit">Kaydet</button></form>
+    ${digerleri.length ? `<div class="kart sutun"><h3>Verileri başka hesaba aktar</h3><p class="muted kucuk" style="margin:0">Şifre unutulursa: öğrenci yeni hesap açar, bu profilin verilerini oraya kopyalarsın. Hedef hesabın kullanıcı adı ve PIN'i değişmez.</p>
+      <select id="hedef" style="min-height:46px;border-radius:14px;border:2px solid var(--line);background:var(--card);padding:0 10px">${digerleri.map((x) => `<option value="${x.uid}">${esc(x.kullaniciAdi || x.uid)}</option>`).join("")}</select>
+      <button class="btn ikincil" onclick="EP.adminAktar('${k.uid}')">Aktar</button></div>` : ""}
+  </div>`, "#/admin");
+  document.getElementById("apf").addEventListener("submit", async (e) => {
+    e.preventDefault(); const h = await sha(new FormData(e.target).get("pin"));
+    try { await St.kullaniciGuncelle(k.uid, { veliPin: h }); toast("PIN değişti."); e.target.reset(); } catch (err) { toast("Olmadı: " + err.message); }
+  });
+}
+
 // ---------- Global eylemler (HTML'den çağrılır) ----------
 window.EP = {
   konu: (t, s) => konuSayfasi(t, s),
   oyunBasla, kartKarar, dy: dyCevap, esSag,
+  adminSifirla: async (kuid, t) => { if (!(await onay(`${SIFIRLAMA_AD[t]} sıfırlansın mı? Geri alınamaz.`, "Sıfırla"))) return; try { await St.kullaniciGuncelle(kuid, St.SIFIRLAMA[t]()); toast("Sıfırlandı."); } catch (e) { toast("Olmadı: " + e.message); } adminSayfasi(kuid); },
+  adminOnay: async (kuid, d) => {
+    if (d === "red" && !(await onay("Bu hesap reddedilsin mi? Kullanıcı panele giremez.", "Reddet"))) return;
+    try { await St.kullaniciGuncelle(kuid, { onay: d }); toast(d === "onayli" ? "Hesap onaylandı." : "Hesap reddedildi."); } catch (e) { toast("Olmadı: " + e.message); }
+    adminSayfasi();
+  },
+  adminSinif: async (kuid, n) => { try { await St.kullaniciGuncelle(kuid, { sinif: n }); toast(`${n}. sınıfa geçildi.`); } catch (e) { toast("Olmadı: " + e.message); } adminSayfasi(kuid); },
+  adminAktar: async (kuid) => {
+    const hedef = document.getElementById("hedef").value, ad = document.getElementById("hedef").selectedOptions[0].textContent;
+    if (!(await onay(`Bu profilin verileri "${ad}" hesabına kopyalansın mı? Hedefteki mevcut veriler değişir.`, "Aktar"))) return;
+    try { const l = await St.tumKullanicilar(); const k = l.find((x) => x.uid === kuid); const { uid, kullaniciAdi, veliPin, olusturma, ...veri } = k; await St.kullaniciGuncelle(hedef, veri); toast("Veriler aktarıldı."); } catch (e) { toast("Olmadı: " + e.message); }
+  },
   esSol: (id) => { if (!oyun || oyun.tur !== "es") return; oyun.secili = id; esCiz(); },
   cevap: cevapla,
   soruForm, notEkle,
@@ -662,12 +732,26 @@ function yonlendir() {
     case "profil": return profil();
     case "duyurular": return duyuruSayfasi();
     case "oyunlar": return oyunlarSayfasi(p[1]);
+    case "admin": return adminSayfasi(p[1]);
     default: return anaSayfa();
   }
 }
 
+function onayEkrani(durum) {
+  const red = durum === "red";
+  app.innerHTML = `<div class="giris"><div class="logo-balon"><span style="background:#E2465A"></span><span style="background:#3B4BD8"></span><span style="background:#FFB238"></span><span style="background:#1E8A5C"></span></div>
+    <h1 style="text-align:center">${red ? "Hesap onaylanmadı" : "Onay bekleniyor"}</h1>
+    <p style="text-align:center;line-height:1.5">${red ? "Bu hesap yönetici tarafından onaylanmadı. Bir yanlışlık olduğunu düşünüyorsan velinle görüş." : `Merhaba <b>${esc(V().kullaniciAdi)}</b>! Hesabın yöneticinin onayını bekliyor. Onaylandığında panel kendiliğinden açılacak.`}</p>
+    <button class="btn cizgi" onclick="EP.cikis()">Çıkış yap</button></div>`;
+}
 async function basla() {
   arkaPlanUygula();
+  const durum = St.onayDurumu();
+  if (durum !== "onayli") {
+    onayEkrani(durum);
+    St.dinle(() => { const d = St.onayDurumu(); if (d === "onayli") location.reload(); else onayEkrani(d); });
+    return;
+  }
   St.girisKaydet();
   window.addEventListener("hashchange", yonlendir);
   yonlendir();
