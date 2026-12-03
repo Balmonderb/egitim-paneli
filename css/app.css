@@ -151,3 +151,10 @@ nav.alt a.aktif{color:var(--primary)}
 .es-kart.hata{animation:salla .35s;border-color:var(--bad)}
 @keyframes salla{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
 @media (prefers-reduced-motion:reduce){.oyun-kart{transition:none}.es-kart.hata{animation:none}}
+
+.etiket.z1{background:color-mix(in srgb,var(--ok) 16%,var(--card));color:var(--ok)}
+.etiket.z2{background:color-mix(in srgb,var(--accent) 22%,var(--card));color:#8A5A00}
+.etiket.z3{background:color-mix(in srgb,var(--bad) 14%,var(--card));color:var(--bad)}
+.hata-btn{align-self:flex-end;border:0;background:none;color:var(--muted);font-size:12px;font-weight:700;text-decoration:underline;cursor:pointer;padding:6px 0;min-height:32px}
+
+[hidden]{display:none!important}
