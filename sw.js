@@ -1,5 +1,5 @@
 // Çevrimdışı önbellek (offline cache). İçerik güncellenince SURUM'ü bir artır.
-const SURUM = "ep-v6";
+const SURUM = "ep-v7";
 const DOSYALAR = ["./", "index.html", "css/app.css", "js/app.js", "js/store.js", "js/figures.js", "firebase-config.js",
   "data/takvim.js", "data/icerik-11.js", "data/icerik-12.js", "manifest.webmanifest", "icons/icon-192.png"];
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(SURUM).then((c) => c.addAll(DOSYALAR))); self.skipWaiting(); });
