@@ -277,6 +277,7 @@ function cevapla(id, i, testte) {
 function hazirlik(id) {
   if (!id) {
     return ciz(`<div class="sayfa"><div class="ust">${avatar()}<div class="baslik"><h1>Sınava Hazırlık</h1></div></div>
+      <a class="kart" href="#/yks" style="text-decoration:none;color:#fff;background:linear-gradient(135deg,#3B4BD8,#6A4CE0);display:flex;align-items:center;gap:12px"><div style="flex:1"><div style="font-weight:900;font-size:19px">YKS Kampı</div><div class="kucuk" style="opacity:.9">MEB denemeleri, tarama testleri, net takibi</div></div><span style="font-size:26px;font-weight:900">→</span></a>
       <p class="muted" style="margin:0">Ders seç, istediğin konuları işaretle, karışık test çöz. Her konunun videosu da burada.</p>
       <div class="balonlar">${icerik().dersler.map((x) => balon(x, "#/hazirlik/" + x.id)).join("")}</div>
       <a class="btn ikincil" href="#/yanlislar">${ik("defter", 18)} Yanlış Defterimi tekrar et</a></div>`, "#/hazirlik");
@@ -420,6 +421,7 @@ async function veli() {
       <div class="cubuklar">${gunluk.map((x) => `<div><span style="font-weight:900;color:var(--ink)">${x.n || ""}</span><span class="c" style="height:${(x.n / enCok) * 80}px;${x.n ? "" : "background:var(--line)"}"></span>${x.t.getDate()}</div>`).join("")}</div></div>
     <div class="kart sutun"><h3>Derslere göre</h3>${icerik().dersler.map((d) => { const p = tumKonular(d).reduce((a, k) => { const q = konuIlerleme(k.id); return { d: a.d + q.d, y: a.y + q.y }; }, { d: 0, y: 0 });
       return `<div class="sutun" style="gap:4px"><div class="satir arasi kucuk"><b>${esc(d.ad)}</b><span class="muted">${p.d} D · ${p.y} Y · konu %${dersYuzde(d)}</span></div><div class="ilerleme"><span style="width:${dersYuzde(d)}%"></span></div></div>`; }).join("")}</div>
+    ${yksOzetKart(v)}
     <div class="kart sutun"><h3>Oyunlar</h3><div class="kucuk">Seviye <b>${seviye(v.xp)}</b> (${v.xp || 0} XP) · Son 7 günde <b>${(v.oyunlar || []).filter((o) => Date.now() - new Date(o.t) < 7 * 864e5).length}</b> oyun · Toplam <b>${(v.oyunlar || []).length}</b> oyun · Öğrenilen kart <b>${Object.values(v.kartlar || {}).filter((d) => d.k >= 3).length}</b></div></div>
     <div class="kart sutun"><h3>Diğer</h3><div class="kucuk">Yanlış Defteri'nde <b>${v.yanlislar.length}</b> soru · Eklenen sınav <b>${v.sinavlar.length}</b> · Eklenen soru <b>${v.kendiSorular.length}</b></div></div>
     <div class="kart sutun"><h3>Sınıf</h3><p class="muted kucuk" style="margin:0">Sınıf değişince dersler, konular, sorular ve takvim yeni sınıfa göre gelir. Eski ilerleme silinmez.</p>
@@ -658,7 +660,7 @@ function esSag(id, btn) {
 function oyunBasla(tur, kp) { clearInterval(oyunZaman); ({ kart: kartBaslat, dy: dyBaslat, es: esBaslat })[tur]?.(kp); }
 
 // ---------- Admin ekranı (sadece erbey) ----------
-const SIFIRLAMA_AD = { ilerleme: "Konu ilerlemesi ve çözülen sorular", yanlis: "Yanlış Defteri", oyun: "Oyunlar, XP, kartlar ve rekorlar", giris: "Giriş geçmişi", hepsi: "Profilin tamamı (kullanıcı adı ve PIN hariç)" };
+const SIFIRLAMA_AD = { ilerleme: "Konu ilerlemesi ve çözülen sorular", yanlis: "Yanlış Defteri", oyun: "Oyunlar, XP, kartlar ve rekorlar", giris: "Giriş geçmişi", yks: "YKS deneme sonuçları ve kitap ilerlemesi", hepsi: "Profilin tamamı (kullanıcı adı ve PIN hariç)" };
 function kisaOzet(k) {
   const top = Object.values(k.ilerleme || {}).reduce((a, p) => ({ d: a.d + p.d, y: a.y + p.y }), { d: 0, y: 0 });
   const son = k.girisler.length ? new Date(k.girisler[k.girisler.length - 1]) : null;
@@ -682,6 +684,7 @@ async function adminSayfasi(kuid) {
         return `<div class="kart sutun" style="gap:6px"><span class="muted kucuk" style="font-weight:800">${esc(x.ad)} · ${esc(r?.d.ad || "")} › ${esc(r?.k.ad || "")} · ${new Date(x.t).toLocaleDateString("tr-TR")}</span>
           <div class="kucuk">${esc(s ? s.s : "(soru bulunamadı)")}</div>${s ? `<div class="kucuk">Kayıtlı cevap: <b>${"ABCDE"[s.d]}) ${esc(s.c[s.d])}</b></div>` : ""}${x.not ? `<div class="uyari">${esc(x.not)}</div>` : ""}
           <div class="satir" style="gap:8px"><a class="btn kucuk ikincil" href="#/konu/${x.tid}">Konuya git</a><button class="btn kucuk" onclick="EP.bildirimKapat('${x.kuid}','${x.id.replace(/'/g, "\\'")}')">Çözüldü</button></div></div>`; }).join("")}` : ""; })()}
+    ${yksAdminKart()}
     ${bekleyenler.length ? `<h2>Onay bekleyenler (${bekleyenler.length})</h2>${bekleyenler.map((k) => onayKart(k)).join("")}` : ""}
     <h2>Profiller</h2>
     ${onayli.map((k) => { const o = kisaOzet(k);
@@ -689,6 +692,8 @@ async function adminSayfasi(kuid) {
         <div style="flex:1;min-width:0"><b>${esc(k.kullaniciAdi || "(adsız)")}</b><div class="muted kucuk">${k.sinif}. sınıf · ${k.girisler.length} giriş · son: ${o.son ? o.son.toLocaleString("tr-TR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—"}</div>
         <div class="muted kucuk">${o.top.d + o.top.y} soru · %${o.basari} başarı · Sv. ${seviye(k.xp)} (${k.xp || 0} XP)</div></div></a>`; }).join("") || `<div class="bos">Henüz öğrenci profili yok.</div>`}
   </div>`, "#/admin");
+  const ks = JSON.parse(localStorage.getItem("ep_yks_kontrol") || "null");
+  if (!ks || ks.t !== new Date().toISOString().slice(0, 10)) yksLinkKontrol(true);
 }
 function adminDetay(k, ogrenciler) {
   const o = kisaOzet(k), digerleri = ogrenciler.filter((x) => x.uid !== k.uid);
@@ -700,6 +705,7 @@ function adminDetay(k, ogrenciler) {
       <div class="kart"><div class="muted kucuk" style="font-weight:800">Başarı</div><div class="sayi">%${o.basari}</div></div>
     </div>
     <div class="kart kucuk" style="line-height:1.6">Son giriş: <b>${o.son ? o.son.toLocaleString("tr-TR") : "—"}</b><br>Seviye <b>${seviye(k.xp)}</b> (${k.xp || 0} XP) · Yanlış Defteri <b>${k.yanlislar.length}</b> · Sınav <b>${k.sinavlar.length}</b> · Eklenen soru <b>${k.kendiSorular.length}</b></div>
+    ${yksOzetKart(k)}
     <div class="kart sutun"><h3>Sınıf</h3><div class="sekmeler"><button class="${k.sinif === 11 ? "aktif" : ""}" onclick="EP.adminSinif('${k.uid}',11)">11. sınıf</button><button class="${k.sinif === 12 ? "aktif" : ""}" onclick="EP.adminSinif('${k.uid}',12)">12. sınıf</button></div></div>
     <div class="kart sutun"><h3>Sıfırla</h3><p class="muted kucuk" style="margin:0">Sıfırlanan veri geri getirilemez.</p>
       ${Object.entries(SIFIRLAMA_AD).map(([t, ad]) => `<button class="btn ${t === "hepsi" ? "tehlike" : "cizgi"}" onclick="EP.adminSifirla('${k.uid}','${t}')">${esc(ad)}</button>`).join("")}</div>
@@ -714,8 +720,198 @@ function adminDetay(k, ogrenciler) {
   });
 }
 
+// ---------- YKS Kampı (MEB OGM Materyal kaynakları + deneme net takibi) ----------
+let yksSekme = "TYT", yksZaman = null;
+const YK = () => window.YKS;
+const yksV = (v = V()) => v.yks || { denemeler: [], kitaplar: {} };
+const yksUrl = (o, v = V()) => (v.yksLink || {})[o.id] || o.url;
+function yksKitap(id) { for (const k of YK().kategoriler) { const b = k.kitaplar.find((x) => x.id === id); if (b) return { ...b, kat: k }; } return null; }
+const net = (d, y) => Math.round((d - y / 4) * 100) / 100;
+const netYaz = (n) => (Math.round(n * 100) / 100).toLocaleString("tr-TR");
+function denemeNet(dn) {
+  const s = YK().sinavlar[dn.sinav]; const dersler = {}; let top = 0;
+  s.dersler.forEach((x) => { const [d, y] = dn.d[x.k] || [0, 0]; dersler[x.k] = net(d, y); top += dersler[x.k]; });
+  return { top: Math.round(top * 100) / 100, dersler };
+}
+function kitapDurum(b, v = V()) {
+  const x = yksV(v).kitaplar[b.id] || {};
+  if (b.tur === "deneme") { const n = yksV(v).denemeler.filter((d) => d.kitap === b.id).length; return { yazi: n ? `${n} deneme çözüldü` : "Başlanmadı", yuzde: null }; }
+  return { yazi: x.yuzde ? (x.yuzde >= 100 ? "Bitti" : `%${x.yuzde}`) : "Başlanmadı", yuzde: x.yuzde || 0 };
+}
+function netGrafik(liste, max) {
+  if (liste.length < 2) return `<p class="muted kucuk" style="margin:0">Grafik için en az 2 deneme gir.</p>`;
+  const W = 320, H = 110, p = 14, son = liste.slice(-12);
+  const en = Math.max(...son.map((x) => x.net), 1), alt = Math.min(...son.map((x) => x.net), 0);
+  const xx = (i) => p + (i * (W - 2 * p)) / (son.length - 1), yy = (n) => H - p - ((n - alt) / (en - alt || 1)) * (H - 2 * p);
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" role="img" aria-label="Net gelişimi"><polyline fill="none" stroke="var(--primary)" stroke-width="3" stroke-linejoin="round" points="${son.map((x, i) => `${xx(i)},${yy(x.net)}`).join(" ")}"/>
+    ${son.map((x, i) => `<circle cx="${xx(i)}" cy="${yy(x.net)}" r="4" fill="var(--primary)"/><text x="${xx(i)}" y="${yy(x.net) - 8}" font-size="10" font-weight="800" text-anchor="middle" fill="currentColor">${Math.round(x.net)}</text>`).join("")}</svg>`;
+}
+function zayifDers(sinav, v = V()) {
+  const l = yksV(v).denemeler.filter((d) => d.sinav === sinav).slice(-3); if (!l.length) return null;
+  const s = YK().sinavlar[sinav];
+  const oran = s.dersler.map((x) => ({ x, o: l.reduce((a, dn) => a + denemeNet(dn).dersler[x.k], 0) / l.length / x.n }));
+  oran.sort((a, b) => a.o - b.o); return oran[0];
+}
+function yksOzetKart(v) {
+  const l = yksV(v).denemeler; if (!l.length) return `<div class="kart sutun"><h3>YKS denemeleri</h3><p class="muted kucuk" style="margin:0">Henüz deneme sonucu girilmedi.</p></div>`;
+  return `<div class="kart sutun"><h3>YKS denemeleri</h3>${["TYT", "AYT"].map((s) => { const d = l.filter((x) => x.sinav === s); if (!d.length) return "";
+    const n = d.map((x) => ({ net: denemeNet(x).top })); const z = zayifDers(s, v);
+    return `<div class="sutun" style="gap:4px"><div class="satir arasi kucuk"><b>${YK().sinavlar[s].ad}</b><span class="muted">${d.length} deneme · son net <b style="color:var(--ink)">${netYaz(n[n.length - 1].net)}</b>${n.length > 1 ? ` · ilk ${netYaz(n[0].net)}` : ""}</span></div>${netGrafik(n)}${z ? `<div class="kucuk muted">En zayıf: <b>${esc(z.x.ad)}</b> (%${Math.round(z.o * 100)})</div>` : ""}</div>`; }).join("")}
+    <div class="muted kucuk">Son deneme: ${new Date(l[l.length - 1].t).toLocaleDateString("tr-TR")}</div></div>`;
+}
+function yksSekmeler(geri) {
+  return `<div class="sekmeler">${["TYT", "AYT"].map((s) => `<button class="${yksSekme === s ? "aktif" : ""}" onclick="EP.yksSekme('${s}','${geri}')">${YK().sinavlar[s].ad}</button>`).join("")}</div>`;
+}
+function yksSayfa(p) {
+  clearInterval(yksZaman);
+  const alt = p[1], id = p[2] ? decodeURIComponent(p[2]) : "";
+  if (alt === "k") return yksKategori(id);
+  if (alt === "oku") return yksOku(id);
+  if (alt === "sonuc") return yksSonucForm(id);
+  if (alt === "netler") return yksNetler();
+  const v = V(), l = yksV(v).denemeler.filter((d) => d.sinav === yksSekme), son = l[l.length - 1];
+  ciz(`<div class="sayfa">${ust("YKS Kampı", "#/hazirlik")}${yksSekmeler("#/yks")}
+    <div class="istat">
+      <a class="kart" href="#/yks/netler" style="text-decoration:none;color:inherit"><div class="muted kucuk" style="font-weight:800">Son ${YK().sinavlar[yksSekme].ad} neti</div><div class="sayi">${son ? netYaz(denemeNet(son).top) : "—"}</div><div class="muted kucuk">${l.length} deneme · geçmiş →</div></a>
+      <a class="kart" href="#/yks/sonuc/serbest" style="text-decoration:none;color:inherit;display:flex;flex-direction:column;justify-content:center"><div style="font-size:28px;font-weight:900;color:var(--primary)">+</div><div style="font-weight:800">Deneme sonucu gir</div></a>
+    </div>
+    <h2>MEB kaynakları</h2>
+    <div class="istat">${YK().kategoriler.map((k) => { const b = k.kitaplar.filter((x) => x.sinav === yksSekme); if (!b.length) return "";
+      return `<a class="kart" href="#/yks/k/${k.id}" style="text-decoration:none;color:#fff;background:${k.renk}"><div style="font-weight:900;font-size:16px">${esc(k.ad)}</div><div class="kucuk" style="opacity:.9">${b.length} kitap</div></a>`; }).join("")}</div>
+    <h2>MEB sayfaları</h2>
+    ${YK().sayfalar.map((s) => `<a class="liste-oge" href="${esc(yksUrl(s))}" target="_blank" rel="noopener"><div style="flex:1;font-weight:800">${esc(s.ad)}</div><span class="muted kucuk">MEB ↗</span></a>`).join("")}
+    <p class="muted kucuk" style="margin:0">Kitaplar MEB OGM Materyal'den açılır. Kalıcı olsun istersen kitabı açınca telefonuna kaydet.</p></div>`, "#/hazirlik");
+}
+function yksKategori(id) {
+  const k = YK().kategoriler.find((x) => x.id === id); if (!k) return (location.hash = "#/yks");
+  const b = k.kitaplar.filter((x) => x.sinav === yksSekme);
+  ciz(`<div class="sayfa">${ust(k.ad, "#/yks")}${yksSekmeler("#/yks/k/" + id)}
+    ${b.map((x) => { const d = kitapDurum(x); return `<a class="liste-oge" href="#/yks/oku/${x.id}"><img src="${esc(x.kapak)}" alt="" loading="lazy" style="width:44px;height:60px;object-fit:cover;border-radius:6px;background:var(--soft)" onerror="this.style.visibility='hidden'">
+      <div style="flex:1;min-width:0"><b>${esc(x.ad)}</b><div class="muted kucuk">${esc(d.yazi)}</div>${d.yuzde !== null ? `<div class="ilerleme" style="margin-top:6px"><span style="width:${d.yuzde}%"></span></div>` : ""}</div></a>`; }).join("") || `<div class="bos">Bu sınav için kitap yok.</div>`}
+    <a class="btn cizgi tam" href="${esc(k.url)}" target="_blank" rel="noopener">MEB sayfasında gör ↗</a></div>`, "#/hazirlik");
+}
+function sayacYaz() {
+  const el = document.getElementById("kalan"); const s = JSON.parse(localStorage.getItem("ep_yks_sayac") || "null");
+  if (!el) return clearInterval(yksZaman);
+  if (!s) { el.textContent = "Hazır"; return; }
+  const k = Math.max(0, s.sure * 60000 - (Date.now() - s.bas)); const dk = Math.floor(k / 60000), sn = Math.floor((k % 60000) / 1000);
+  el.textContent = k ? `${dk}:${String(sn).padStart(2, "0")}` : "Süre bitti";
+}
+function yksOku(id) {
+  const b = yksKitap(id); if (!b) return (location.hash = "#/yks");
+  const v = V(), url = yksUrl(b), s = JSON.parse(localStorage.getItem("ep_yks_sayac") || "null");
+  const yapilan = yksV(v).denemeler.filter((d) => d.kitap === id).map((d) => d.no).filter(Boolean).sort((a, c) => a - c);
+  const yz = (yksV(v).kitaplar[id] || {}).yuzde || 0;
+  ciz(`<div class="sayfa">${ust(b.ad, "#/yks/k/" + b.kat.id)}
+    <div class="satir" style="gap:14px;align-items:flex-start"><img src="${esc(b.kapak)}" alt="" style="width:96px;border-radius:10px;background:var(--soft)" onerror="this.remove()">
+      <div class="sutun" style="gap:8px;flex:1"><a class="btn tam" href="${esc(url)}" target="_blank" rel="noopener">Kitabı aç</a>
+      <button class="btn ikincil tam" onclick="EP.yksKaydetYardim()">Telefona kaydet</button></div></div>
+    ${b.tur === "deneme" ? `<div class="kart sutun" style="text-align:center"><div class="muted kucuk" style="font-weight:800">Deneme süresi · ${YK().sinavlar[b.sinav].sure} dk</div>
+      <div id="kalan" style="font-size:40px;font-weight:900;font-variant-numeric:tabular-nums">Hazır</div>
+      <div class="satir" style="gap:8px">${s && s.kitap === id ? `<button class="btn cizgi" style="flex:1" onclick="EP.yksSayac('dur')">Sıfırla</button>` : `<button class="btn" style="flex:1" onclick="EP.yksSayac('bas','${id}')">Süreyi başlat</button>`}</div>
+      <p class="muted kucuk" style="margin:0">Kitabı açıp çözerken süre arkada işlemeye devam eder.</p></div>
+      <a class="btn tam" style="background:var(--ok)" href="#/yks/sonuc/${id}">Bitirdim, sonuçları gir</a>
+      ${yapilan.length ? `<div class="kucuk"><b>Çözülen denemeler:</b> ${yapilan.map((n) => `<span class="rozet">${n}</span>`).join(" ")}</div>` : ""}`
+    : `<div class="kart sutun"><div class="satir arasi"><h3>İlerleme</h3><b id="yzd">%${yz}</b></div>
+      <input type="range" min="0" max="100" step="10" value="${yz}" oninput="document.getElementById('yzd').textContent='%'+this.value" onchange="EP.yksYuzde('${id}',+this.value)" style="width:100%">
+      <button class="btn ${yz >= 100 ? "cizgi" : ""}" onclick="EP.yksYuzde('${id}',${yz >= 100 ? 0 : 100});EP.yksYenile()">${yz >= 100 ? "Bitti işaretini kaldır" : "Kitabı bitirdim"}</button></div>
+      ${b.ders ? `<a class="btn ikincil tam" href="#/hazirlik/${YK().sinavlar[b.sinav].dersler.find((x) => x.k === b.ders)?.panel || ""}">Paneldeki konu testleri</a>` : ""}`}
+  </div>`, "#/hazirlik");
+  if (b.tur === "deneme") { sayacYaz(); yksZaman = setInterval(sayacYaz, 1000); }
+}
+function yksSonucForm(id) {
+  const b = id === "serbest" ? null : yksKitap(id);
+  const sinav = b ? b.sinav : yksSekme, S = YK().sinavlar[sinav];
+  const geri = b ? "#/yks/oku/" + id : "#/yks";
+  const sonNo = b ? Math.max(0, ...yksV().denemeler.filter((d) => d.kitap === id).map((d) => d.no || 0)) : 0;
+  ciz(`<div class="sayfa">${ust(S.ad + " sonucu", geri)}
+    ${b ? `<div class="muted kucuk" style="font-weight:800">${esc(b.ad)}</div>` : yksSekmeler("#/yks/sonuc/serbest")}
+    <form class="form kart" id="yf">
+      <div class="satir" style="gap:10px">${b ? `<label style="flex:1">Deneme no<input name="no" type="number" min="1" max="99" value="${sonNo + 1}" required></label>` : `<label style="flex:1">Deneme adı<input name="ad" maxlength="40" placeholder="Okuldaki deneme"></label>`}
+        <label style="flex:1">Tarih<input name="t" type="date" value="${new Date().toISOString().slice(0, 10)}" required></label></div>
+      <div class="satir kucuk muted" style="font-weight:800"><span style="flex:1">Ders</span><span style="width:62px;text-align:center">Doğru</span><span style="width:62px;text-align:center">Yanlış</span><span style="width:48px;text-align:right">Net</span></div>
+      ${S.dersler.map((x) => `<div class="satir" style="gap:6px"><span style="flex:1;font-weight:800">${esc(x.ad)} <span class="muted kucuk">/${x.n}</span></span>
+        <input name="d_${x.k}" type="number" inputmode="numeric" min="0" max="${x.n}" value="0" style="width:62px;text-align:center" oninput="EP.yksNetHesap()">
+        <input name="y_${x.k}" type="number" inputmode="numeric" min="0" max="${x.n}" value="0" style="width:62px;text-align:center" oninput="EP.yksNetHesap()">
+        <b id="n_${x.k}" style="width:48px;text-align:right">0</b></div>`).join("")}
+      <div class="satir arasi" style="border-top:2px solid var(--line);padding-top:10px"><b>Toplam net</b><b id="ntop" style="font-size:22px">0</b></div>
+      <div id="yhata" class="uyari" hidden></div>
+      <button class="btn" type="submit">Kaydet</button></form></div>`, "#/hazirlik");
+  const f = document.getElementById("yf");
+  f.dataset.sinav = sinav;
+  f.addEventListener("submit", (e) => {
+    e.preventDefault(); const fd = new FormData(f), d = {};
+    for (const x of S.dersler) {
+      const dd = +fd.get("d_" + x.k) || 0, yy = +fd.get("y_" + x.k) || 0;
+      if (dd < 0 || yy < 0 || !Number.isInteger(dd) || !Number.isInteger(yy) || dd + yy > x.n) { const h = document.getElementById("yhata"); h.hidden = false; h.textContent = `${x.ad}: doğru + yanlış en fazla ${x.n} olabilir.`; return; }
+      d[x.k] = [dd, yy];
+    }
+    const kayit = { id: Date.now().toString(36), t: fd.get("t") + "T12:00:00", sinav, kitap: b ? b.id : "", no: b ? +fd.get("no") : 0, ad: b ? `${b.ad} · ${fd.get("no")}. deneme` : (fd.get("ad") || "").trim() || "Deneme", d };
+    St.guncelle((v) => { const y = yksV(v); y.denemeler = [...y.denemeler, kayit].sort((a, c) => a.t.localeCompare(c.t)).slice(-200); v.yks = y; });
+    localStorage.removeItem("ep_yks_sayac");
+    yksSekme = sinav; toast(`Kaydedildi: ${netYaz(denemeNet(kayit).top)} net`); location.hash = "#/yks/netler";
+  });
+}
+function yksNetler() {
+  const l = yksV().denemeler.filter((d) => d.sinav === yksSekme), S = YK().sinavlar[yksSekme];
+  const n = l.map((x) => ({ net: denemeNet(x).top })), z = zayifDers(yksSekme);
+  const zDers = z && dersBul(z.x.panel);
+  ciz(`<div class="sayfa">${ust("Net takibi", "#/yks")}${yksSekmeler("#/yks/netler")}
+    <div class="kart sutun"><div class="satir arasi"><h3>${S.ad} netleri</h3><span class="muted kucuk">${l.length} deneme</span></div>${netGrafik(n)}</div>
+    ${z ? `<div class="uyari"><b>En zayıf ders: ${esc(z.x.ad)}</b> (son ${Math.min(3, l.length)} denemede ortalama %${Math.round(z.o * 100)}). ${zDers ? `<a href="#/hazirlik/${zDers.id}" style="font-weight:800">Paneldeki ${esc(zDers.ad)} testleri →</a> · ` : ""}<a href="${esc(yksUrl(YK().sayfalar.find((s) => s.id === "s-video")))}" target="_blank" rel="noopener" style="font-weight:800">MEB konu videoları ↗</a></div>` : ""}
+    ${l.slice().reverse().map((x) => { const r = denemeNet(x);
+      return `<div class="kart sutun" style="gap:6px"><div class="satir arasi"><b>${esc(x.ad)}</b><b style="font-size:20px;color:var(--primary)">${netYaz(r.top)}</b></div>
+        <div class="muted kucuk">${new Date(x.t).toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric" })}</div>
+        <div class="kucuk">${S.dersler.map((d) => `${esc(d.ad)} <b>${netYaz(r.dersler[d.k])}</b>`).join(" · ")}</div>
+        <button class="btn cizgi kucuk" style="align-self:flex-end" onclick="EP.yksSil('${x.id}')">Sil</button></div>`; }).join("") || `<div class="bos">Henüz ${S.ad} denemesi yok. Bir deneme çöz, sonucunu gir.</div>`}
+    <a class="btn tam" href="#/yks/sonuc/serbest">+ Deneme sonucu gir</a></div>`, "#/hazirlik");
+}
+// Admin: kaynak linkleri kontrolü ve değiştirme
+function yksTumKaynaklar() { return [...YK().kategoriler.flatMap((k) => [{ id: "kat-" + k.id, ad: k.ad + " (sayfa)", url: k.url }, ...k.kitaplar.map((b) => ({ id: b.id, ad: `${k.ad} › ${b.ad}`, url: b.url }))]), ...YK().sayfalar]; }
+async function linkCalisiyor(url) {
+  try { const r = await fetch(url, { method: "HEAD", cache: "no-store" }); return r.ok ? "ok" : "kirik"; }
+  catch (_) { try { await fetch(url, { method: "HEAD", mode: "no-cors", cache: "no-store" }); return "ok?"; } catch (__) { return "kirik"; } }
+}
+async function yksLinkKontrol(sessiz) {
+  const kutu = document.getElementById("yks-link"); if (kutu && !sessiz) kutu.innerHTML = `<div class="muted kucuk">Kontrol ediliyor…</div>`;
+  const l = yksTumKaynaklar(); const sonuc = await Promise.all(l.map(async (o) => ({ ...o, url: yksUrl(o), d: await linkCalisiyor(yksUrl(o)) })));
+  localStorage.setItem("ep_yks_kontrol", JSON.stringify({ t: new Date().toISOString().slice(0, 10), kirik: sonuc.filter((x) => x.d === "kirik").map((x) => x.id) }));
+  const k = document.getElementById("yks-link"); if (!k) return;
+  const kirik = sonuc.filter((x) => x.d === "kirik");
+  k.innerHTML = `<div class="kucuk" style="font-weight:800;color:${kirik.length ? "var(--bad)" : "var(--ok)"}">${kirik.length ? `${kirik.length} kırık link` : `${sonuc.length} linkin hepsi açılıyor`}</div>
+    ${sonuc.filter((x) => x.d === "kirik" || (V().yksLink || {})[x.id]).map((x) => `<div class="liste-oge" style="flex-wrap:wrap;padding:8px 0;background:none"><div style="flex:1;min-width:150px"><b class="kucuk">${esc(x.ad)}</b><div class="muted kucuk" style="word-break:break-all">${esc(x.url)}</div></div><span class="kucuk" style="font-weight:800;color:${x.d === "kirik" ? "var(--bad)" : "var(--ok)"}">${x.d === "kirik" ? "Kırık" : "Değiştirildi"}</span><button class="btn kucuk ikincil" onclick="EP.yksLinkDegistir('${x.id}')">Değiştir</button></div>`).join("")}
+    <details class="kucuk"><summary style="cursor:pointer;font-weight:800">Tüm linkler (${sonuc.length})</summary>${sonuc.map((x) => `<div class="satir arasi" style="padding:4px 0;gap:8px"><span>${esc(x.ad)}</span><button class="btn kucuk cizgi" onclick="EP.yksLinkDegistir('${x.id}')">Değiştir</button></div>`).join("")}</details>`;
+}
+function yksAdminKart() {
+  const s = JSON.parse(localStorage.getItem("ep_yks_kontrol") || "null");
+  return `<div class="kart sutun"><div class="satir arasi"><h3>YKS kaynak linkleri</h3><button class="btn kucuk ikincil" onclick="EP.yksLinkKontrol()">Kontrol et</button></div>
+    <div id="yks-link">${s ? `<div class="kucuk muted">Son kontrol: ${s.t} · ${s.kirik.length ? `<b style="color:var(--bad)">${s.kirik.length} kırık link</b>` : "sorun yok"}</div>` : `<div class="kucuk muted">MEB linkleri değişirse buradan yenisini girersin.</div>`}</div></div>`;
+}
+
 // ---------- Global eylemler (HTML'den çağrılır) ----------
 window.EP = {
+  yksSekme: (s, h) => { yksSekme = s; if (location.hash === h) yonlendir(); else location.hash = h; },
+  yksYenile: () => yonlendir(),
+  yksSayac: (t, id) => { if (t === "bas") localStorage.setItem("ep_yks_sayac", JSON.stringify({ kitap: id, bas: Date.now(), sure: YK().sinavlar[yksKitap(id).sinav].sure })); else localStorage.removeItem("ep_yks_sayac"); yonlendir(); },
+  yksYuzde: (id, n) => { St.guncelle((v) => { const y = yksV(v); y.kitaplar = { ...y.kitaplar, [id]: { yuzde: n, t: new Date().toISOString() } }; v.yks = y; }); if (n >= 100) toast("Tebrikler, kitap bitti!"); },
+  yksNetHesap: () => { const f = document.getElementById("yf"); if (!f) return; const S = YK().sinavlar[f.dataset.sinav]; let t = 0;
+    S.dersler.forEach((x) => { const n = net(+f["d_" + x.k].value || 0, +f["y_" + x.k].value || 0); t += n; document.getElementById("n_" + x.k).textContent = netYaz(n); });
+    document.getElementById("ntop").textContent = netYaz(t); document.getElementById("yhata").hidden = true; },
+  yksSil: async (id) => { if (!(await onay("Bu deneme sonucu silinsin mi?", "Sil"))) return; St.guncelle((v) => { const y = yksV(v); y.denemeler = y.denemeler.filter((d) => d.id !== id); v.yks = y; }); yksNetler(); },
+  yksKaydetYardim: () => modal(`<h2>Kitabı telefona kaydet</h2><div class="kucuk" style="line-height:1.6"><b>iPhone / iPad:</b> "Kitabı aç" → alttaki paylaş düğmesi → <b>Dosyalar'a Kaydet</b>.<br><b>Android:</b> "Kitabı aç" → sağ üstteki ⋮ → <b>İndir</b>.<br><br>Kaydettiğin kitap, MEB sitesi kapansa bile telefonunda kalır.</div><button class="btn tam" style="margin-top:12px" onclick="this.closest('.modal-arka').remove()">Tamam</button>`),
+  yksLinkKontrol: () => yksLinkKontrol(),
+  yksLinkDegistir: (id) => {
+    const o = yksTumKaynaklar().find((x) => x.id === id); if (!o) return;
+    const m = modal(`<h2>Linki değiştir</h2><p class="muted kucuk">${esc(o.ad)}</p><form class="form" id="lf"><label>Yeni adres<input name="u" type="url" required value="${esc(yksUrl(o))}"></label>
+      <div class="satir" style="gap:8px"><button class="btn cizgi" type="button" id="lv" style="flex:1">Varsayılana dön</button><button class="btn" type="submit" style="flex:1">Herkese kaydet</button></div></form>`);
+    const kaydet = async (u) => {
+      try { const l = await St.tumKullanicilar();
+        await Promise.all(l.map((k) => { const yl = { ...(k.yksLink || {}) }; if (u) yl[id] = u; else delete yl[id]; return St.kullaniciGuncelle(k.uid, { yksLink: yl }); }));
+        toast("Link güncellendi."); m.remove(); yksLinkKontrol(); } catch (e) { toast("Olmadı: " + e.message); }
+    };
+    m.querySelector("#lf").addEventListener("submit", (e) => { e.preventDefault(); kaydet(new FormData(e.target).get("u").trim()); });
+    m.querySelector("#lv").onclick = () => kaydet("");
+  },
   konu: (t, s) => konuSayfasi(t, s),
   oyunBasla, kartKarar, dy: dyCevap, esSag,
   adminSifirla: async (kuid, t) => { if (!(await onay(`${SIFIRLAMA_AD[t]} sıfırlansın mı? Geri alınamaz.`, "Sıfırla"))) return; try { await St.kullaniciGuncelle(kuid, St.SIFIRLAMA[t]()); toast("Sıfırlandı."); } catch (e) { toast("Olmadı: " + e.message); } adminSayfasi(kuid); },
@@ -754,13 +950,14 @@ window.EP = {
 
 // ---------- Yönlendirme ----------
 function yonlendir() {
-  clearInterval(oyunZaman);
+  clearInterval(oyunZaman); clearInterval(yksZaman);
   const p = location.hash.replace(/^#\/?/, "").split("/");
   if (p[0] !== "veli") veliAcik = veliAcik && p[0] === "veli";
   switch (p[0]) {
     case "ders": return p[2] !== undefined ? uniteSayfasi(p[1], +p[2]) : dersSayfasi(p[1]);
     case "konu": return konuSayfasi(p[1]);
     case "hazirlik": return hazirlik(p[1]);
+    case "yks": return yksSayfa(p);
     case "takvim": return takvim();
     case "yanlislar": return yanlislar();
     case "veli": return veli();

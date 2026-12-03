@@ -6,7 +6,7 @@ export const DEMO = !cfg.apiKey || cfg.apiKey.startsWith("BURAYA");
 const BOS = () => ({
   kullaniciAdi: "", foto: "", arka: { tema: "varsayilan", foto: "" }, sinif: 11,
   veliPin: "", sinavlar: [], yanlislar: [], kendiSorular: [], kendiBilgiler: [],
-  ilerleme: {}, plan: {}, girisler: [], gorulenDuyurular: [], xp: 0, bildirimler: [], kartlar: {}, oyunlar: [], rekorlar: {}, enIyiSeri: 0, olusturma: new Date().toISOString()
+  ilerleme: {}, plan: {}, girisler: [], gorulenDuyurular: [], xp: 0, bildirimler: [], yks: { denemeler: [], kitaplar: {} }, yksLink: {}, kartlar: {}, oyunlar: [], rekorlar: {}, enIyiSeri: 0, olusturma: new Date().toISOString()
 });
 
 let fb = null, uid = null, veri = null, kayitZamanlayici = null, bekleyen = false, dinleKapat = null, belgeVar = false;
@@ -161,7 +161,8 @@ export async function kullaniciGuncelle(kuid, alanlar) {
 export const SIFIRLAMA = {
   ilerleme: () => ({ ilerleme: {}, cozumler: 0 }),
   yanlis: () => ({ yanlislar: [] }),
-  oyun: () => ({ xp: 0, bildirimler: [], kartlar: {}, oyunlar: [], rekorlar: {}, enIyiSeri: 0 }),
+  oyun: () => ({ xp: 0, kartlar: {}, oyunlar: [], rekorlar: {}, enIyiSeri: 0 }),
   giris: () => ({ girisler: [] }),
-  hepsi: () => { const b = BOS(); delete b.kullaniciAdi; delete b.veliPin; delete b.olusturma; return b; }
+  yks: () => ({ yks: { denemeler: [], kitaplar: {} } }),
+  hepsi: () => { const b = BOS(); delete b.kullaniciAdi; delete b.veliPin; delete b.olusturma; delete b.yksLink; return b; }
 };
