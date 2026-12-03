@@ -47,21 +47,29 @@ async function bulutOku() {
   veri = { ...BOS(), ...(s.exists() ? s.data() : {}) };
 }
 
-export async function kayitOl(ad, sifre, pin) {
+// Beni hatırla: açıksa oturum telefonda kalır (otomatik giriş), kapalıysa uygulama kapanınca çıkış yapılır.
+async function kalicilik(hatirla) {
+  const { auth, A } = await fbYukle();
+  await auth.setPersistence(A, hatirla ? auth.browserLocalPersistence : auth.browserSessionPersistence);
+}
+
+export async function kayitOl(ad, sifre, pin, hatirla = true) {
   if (DEMO) {
     veri = { ...BOS(), kullaniciAdi: ad.trim(), veliPin: pin }; uid = "demo";
     localStorage.setItem("ep_demo", JSON.stringify(veri)); return;
   }
   const { auth, fs, A, D } = await fbYukle();
+  await kalicilik(hatirla);
   const c = await auth.createUserWithEmailAndPassword(A, eposta(ad), sifre);
   uid = c.user.uid;
   veri = { ...BOS(), kullaniciAdi: ad.trim(), veliPin: pin };
   await fs.setDoc(fs.doc(D, "kullanicilar", uid), veri);
 }
 
-export async function girisYap(ad, sifre) {
+export async function girisYap(ad, sifre, hatirla = true) {
   if (DEMO) throw new Error("Demo modunda sadece yeni kayıt açılabilir.");
   const { auth, A } = await fbYukle();
+  await kalicilik(hatirla);
   const c = await auth.signInWithEmailAndPassword(A, eposta(ad), sifre);
   uid = c.user.uid; await bulutOku();
 }

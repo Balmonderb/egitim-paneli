@@ -113,6 +113,7 @@ function girisEkrani(kayit = St.DEMO) {
       <label>Kullanıcı adı<input name="ad" required minlength="3" maxlength="24" autocomplete="username" placeholder="ör. deniz07"></label>
       ${St.DEMO ? "" : `<label>Şifre<input name="sifre" type="password" required minlength="6" autocomplete="${kayit ? "new-password" : "current-password"}"></label>`}
       ${kayit ? `<label>Veli PIN'i (4 haneli, veli ekranı için)<input name="pin" inputmode="numeric" pattern="[0-9]{4}" required maxlength="4"></label>` : ""}
+      ${St.DEMO ? "" : `<label class="onay-kutu" style="flex-direction:row;font-size:15px"><input type="checkbox" name="hatirla" checked> Beni hatırla (otomatik giriş)</label>`}
       <button class="btn tam" type="submit">${kayit ? "Hesap oluştur" : "Giriş yap"}</button>
     </form>
     ${St.DEMO ? "" : `<button class="btn cizgi" id="degis">${kayit ? "Zaten hesabım var" : "Yeni hesap oluştur"}</button>`}
@@ -121,8 +122,9 @@ function girisEkrani(kayit = St.DEMO) {
   document.getElementById("f").addEventListener("submit", async (e) => {
     e.preventDefault(); const f = new FormData(e.target); const b = e.target.querySelector("button"); b.disabled = true; b.textContent = "Bekle…";
     try {
-      if (kayit) await St.kayitOl(f.get("ad"), f.get("sifre") || "", await sha(f.get("pin")));
-      else await St.girisYap(f.get("ad"), f.get("sifre"));
+      const hatirla = f.get("hatirla") === "on";
+      if (kayit) await St.kayitOl(f.get("ad"), f.get("sifre") || "", await sha(f.get("pin")), hatirla);
+      else await St.girisYap(f.get("ad"), f.get("sifre"), hatirla);
       basla();
     } catch (err) {
       b.disabled = false; b.textContent = kayit ? "Hesap oluştur" : "Giriş yap";
