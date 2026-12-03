@@ -1,0 +1,469 @@
+// Eğitim Paneli – ana uygulama (tek sayfa, hash router)
+import * as St from "./store.js";
+import { sekilCiz } from "./figures.js";
+
+const app = document.getElementById("app");
+const GUNLER = ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"];
+const AYLAR = ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"];
+const IKON = {
+  ev: '<path d="M3 11l9-7 9 7v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z"/>',
+  kep: '<path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M7 11v5c3 2 7 2 10 0v-5"/>',
+  takvim: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  defter: '<path d="M5 4h11a3 3 0 013 3v13H8a3 3 0 01-3-3z"/><path d="M9 9h6M9 13h6"/>',
+  kisi: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>',
+  zil: '<path d="M6 8a6 6 0 0112 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10 21h4"/>',
+  geri: '<path d="M15 18l-6-6 6-6"/>',
+  ampul: '<path d="M9 18h6M10 22h4M12 2a7 7 0 00-4 12.7V17h8v-2.3A7 7 0 0012 2z"/>',
+  arti: '<path d="M12 5v14M5 12h14"/>',
+  cop: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
+  kalem: '<path d="M4 20h4L20 8l-4-4L4 16z"/>',
+  oynat: '<path d="M8 5v14l11-7z" fill="#fff" stroke="none"/>'
+};
+const ik = (n, s = 22) => `<svg aria-hidden="true" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${IKON[n]}</svg>`;
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const bugun = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
+const gunFarki = (t) => Math.round((new Date(t + "T00:00:00") - bugun()) / 86400000);
+const tarihYaz = (t) => { const d = new Date(t + "T00:00:00"); return `${d.getDate()} ${AYLAR[d.getMonth()]} ${d.getFullYear()}`; };
+const V = () => St.al();
+let duyurularUzak = [];
+let oturum = null; // hazırlık testi
+let veliAcik = false;
+
+function toast(m) { const t = document.createElement("div"); t.className = "toast"; t.textContent = m; document.body.appendChild(t); setTimeout(() => t.remove(), 2600); }
+window.addEventListener("ep-hata", (e) => toast(e.detail));
+async function sha(s) { const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("ep:" + s)); return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join(""); }
+
+// ---------- İçerik yardımcıları ----------
+function icerik() { return window["ICERIK_" + V().sinif] || window.ICERIK_11; }
+function dersBul(id) { return icerik().dersler.find((d) => d.id === id); }
+function konuBul(tid) {
+  for (const d of icerik().dersler) for (const [ui, u] of d.uniteler.entries()) for (const k of u.konular) if (k.id === tid) return { d, u, ui, k };
+  return null;
+}
+function tumKonular(d) { return d.uniteler.flatMap((u) => u.konular); }
+function sorular(k) {
+  const g = (k.sorular || []).map((s, i) => ({ ...s, id: k.id + "#" + i, tid: k.id }));
+  const e = V().kendiSorular.filter((s) => s.tid === k.id);
+  return g.concat(e);
+}
+function soruBul(id) {
+  if (id.includes("#")) { const [tid, i] = id.split("#"); const r = konuBul(tid); return r && r.k.sorular?.[+i] ? { ...r.k.sorular[+i], id, tid } : null; }
+  return V().kendiSorular.find((s) => s.id === id) || null;
+}
+function konuIlerleme(tid) { const p = V().ilerleme[tid]; return p || { d: 0, y: 0 }; }
+function dersYuzde(d) {
+  const ks = tumKonular(d); if (!ks.length) return 0;
+  const bitti = ks.filter((k) => { const p = konuIlerleme(k.id); return p.d >= 2 && p.d >= p.y; }).length;
+  return Math.round((bitti / ks.length) * 100);
+}
+function ytLink(k, d, tur = "konu anlatımı") { return "https://www.youtube.com/results?search_query=" + encodeURIComponent(`${V().sinif}. sınıf ${d.ad} ${k.ad} ${tur}`); }
+function duyurular() {
+  const s = V().sinif;
+  return [...(window.GOMULU_DUYURULAR || []), ...duyurularUzak].filter((x) => !x.sinif || x.sinif.includes(s)).sort((a, b) => b.t.localeCompare(a.t));
+}
+function gununBilgisi() {
+  const havuz = [];
+  icerik().dersler.forEach((d) => tumKonular(d).forEach((k) => (k.bilgi || []).forEach((b) => havuz.push({ b, k, d }))));
+  if (!havuz.length) return null;
+  const n = Math.floor((bugun() - new Date(bugun().getFullYear(), 0, 0)) / 86400000);
+  return havuz[(n * 7919) % havuz.length];
+}
+
+// ---------- Ortak parçalar ----------
+function ust(baslik, geri = "#/", ek = "") {
+  return `<div class="ust"><a class="ikon-btn" href="${geri}" aria-label="Geri">${ik("geri")}</a><div class="baslik"><h1>${esc(baslik)}</h1></div>${ek}</div>`;
+}
+function nav(aktif) {
+  const o = [["#/", "ev", "Ana Sayfa"], ["#/hazirlik", "kep", "Hazırlık"], ["#/takvim", "takvim", "Takvim"], ["#/yanlislar", "defter", "Yanlışlar"], ["#/veli", "kisi", "Veli"]];
+  return `<nav class="alt">${o.map(([h, i, a]) => `<a href="${h}" class="${aktif === h ? "aktif" : ""}">${ik(i)}${a}</a>`).join("")}</nav>`;
+}
+function ciz(html, aktif) { app.innerHTML = html + (aktif !== undefined ? nav(aktif) : ""); window.scrollTo(0, 0); }
+function arkaPlanUygula() {
+  const a = V()?.arka || {};
+  document.documentElement.dataset.tema = a.tema && a.tema !== "foto" ? a.tema : "";
+  if (a.tema === "foto" && a.foto) { document.body.style.backgroundImage = `url(${a.foto})`; document.body.classList.add("foto-arka"); }
+  else { document.body.style.backgroundImage = ""; document.body.classList.remove("foto-arka"); }
+}
+function balon(d, href, alt = "") { return `<a class="balon" href="${href}"><span class="top" style="background:${d.renk}">${esc(d.kisa)}</span><span class="ad">${esc(d.ad)}${alt}</span></a>`; }
+function avatar(boyut = "") {
+  const v = V(); const harf = (v.kullaniciAdi || "?").slice(0, 1).toLocaleUpperCase("tr");
+  return `<a class="avatar" href="#/profil" aria-label="Profil ve arka plan" style="${v.foto ? `background-image:url(${v.foto})` : ""};${boyut}">${v.foto ? "" : harf}</a>`;
+}
+function onay(mesaj, evet = "Evet") {
+  return new Promise((res) => {
+    const m = modal(`<h2 style="margin-bottom:10px">${esc(mesaj)}</h2><div class="satir" style="margin-top:14px"><button class="btn cizgi" style="flex:1" data-h>Vazgeç</button><button class="btn" style="flex:1" data-e>${esc(evet)}</button></div>`);
+    m.querySelector("[data-h]").onclick = () => { m.remove(); res(false); };
+    m.querySelector("[data-e]").onclick = () => { m.remove(); res(true); };
+  });
+}
+function modal(html) {
+  const m = document.createElement("div"); m.className = "modal-arka";
+  m.innerHTML = `<div class="modal" role="dialog">${html}</div>`;
+  m.addEventListener("click", (e) => { if (e.target === m) m.remove(); });
+  document.body.appendChild(m); return m;
+}
+
+// ---------- Giriş / kayıt ----------
+function girisEkrani(kayit = St.DEMO) {
+  const logo = `<div class="logo-balon"><span style="background:#E2465A"></span><span style="background:#3B4BD8"></span><span style="background:#FFB238"></span><span style="background:#1E8A5C"></span></div>`;
+  app.innerHTML = `<div class="giris">${logo}<h1 style="text-align:center">Eğitim Paneli</h1>
+    ${St.DEMO ? `<div class="uyari"><b>Demo modu:</b> Firebase henüz bağlanmadı. Veriler sadece bu telefonda saklanır. Bulut kurulumu için KURULUM.md'ye bak.</div>` : ""}
+    <form class="form" id="f">
+      <label>Kullanıcı adı<input name="ad" required minlength="3" maxlength="24" autocomplete="username" placeholder="ör. deniz07"></label>
+      ${St.DEMO ? "" : `<label>Şifre<input name="sifre" type="password" required minlength="6" autocomplete="${kayit ? "new-password" : "current-password"}"></label>`}
+      ${kayit ? `<label>Veli PIN'i (4 haneli, veli ekranı için)<input name="pin" inputmode="numeric" pattern="[0-9]{4}" required maxlength="4"></label>` : ""}
+      <button class="btn tam" type="submit">${kayit ? "Hesap oluştur" : "Giriş yap"}</button>
+    </form>
+    ${St.DEMO ? "" : `<button class="btn cizgi" id="degis">${kayit ? "Zaten hesabım var" : "Yeni hesap oluştur"}</button>`}
+    <p class="muted kucuk" style="text-align:center">Öğrenci ve veli aynı hesapla girer; veli ekranı PIN ile açılır.</p></div>`;
+  document.getElementById("degis")?.addEventListener("click", () => girisEkrani(!kayit));
+  document.getElementById("f").addEventListener("submit", async (e) => {
+    e.preventDefault(); const f = new FormData(e.target); const b = e.target.querySelector("button"); b.disabled = true; b.textContent = "Bekle…";
+    try {
+      if (kayit) await St.kayitOl(f.get("ad"), f.get("sifre") || "", await sha(f.get("pin")));
+      else await St.girisYap(f.get("ad"), f.get("sifre"));
+      basla();
+    } catch (err) {
+      b.disabled = false; b.textContent = kayit ? "Hesap oluştur" : "Giriş yap";
+      const m = String(err.code || err.message);
+      toast(m.includes("email-already") ? "Bu kullanıcı adı alınmış." : m.includes("invalid") || m.includes("wrong") || m.includes("not-found") ? "Kullanıcı adı veya şifre hatalı." : "Olmadı: " + m);
+    }
+  });
+}
+
+// ---------- Ana sayfa ----------
+function anaSayfa() {
+  const v = V(), d = new Date();
+  const gb = gununBilgisi();
+  const okunmamis = duyurular().filter((x) => !v.gorulenDuyurular.includes(x.id));
+  const yaklasan = [...v.sinavlar.map((s) => ({ ...s, kendi: true })), ...window.RESMI_TARIHLER.filter((r) => r.sinif.includes(v.sinif)).map((r) => ({ ad: r.ad, tarih: r.t, tur: r.tur }))]
+    .filter((s) => gunFarki(s.tarih) >= 0).sort((a, b) => a.tarih.localeCompare(b.tarih)).slice(0, 6);
+  const yks = gunFarki("2027-06-19");
+  const plan = v.plan[(d.getDay() + 6) % 7] || [];
+  const renk = (n) => (n <= 3 ? "var(--bad)" : n <= 10 ? "#B5651D" : "var(--ok)");
+  ciz(`<div class="sayfa">
+    <div class="ust">${avatar()}<div class="baslik"><div class="muted kucuk" style="font-weight:800">${d.toLocaleDateString("tr-TR", { weekday: "long", day: "numeric", month: "long" })}</div><h1>Merhaba, ${esc(v.kullaniciAdi)}</h1></div><span class="rozet">${v.sinif}. Sınıf</span></div>
+    ${okunmamis.length ? `<a class="bildirim" href="#/duyurular"><span class="zil">${ik("zil", 18)}</span><span><b>MEB duyurusu${okunmamis.length > 1 ? ` (${okunmamis.length})` : ""}:</b> ${esc(okunmamis[0].baslik)} →</span></a>` : ""}
+    ${gb ? `<div class="gunun"><div class="gb-etiket satir">${ik("ampul", 16)} Günün Bilgisi</div><div class="metin">${esc(gb.b)}</div><div class="kucuk" style="opacity:.85">${esc(gb.d.ad)} · ${esc(gb.k.ad)}</div><a class="btn kucuk" href="#/konu/${gb.k.id}">Konuya git</a></div>` : ""}
+    <div class="sutun"><div class="satir arasi"><h2>Yaklaşan sınavlar</h2><a href="#/takvim" class="kucuk" style="font-weight:800">+ Sınav ekle</a></div>
+      <div class="sayac-satir">
+        ${yks >= 0 ? `<div class="sayac"><span class="gun" style="color:var(--primary)">${yks} gün</span><span class="ad">YKS (TYT)</span><span class="muted kucuk">19 Haz 2027</span></div>` : ""}
+        ${yaklasan.map((s) => `<div class="sayac"><span class="gun" style="color:${renk(gunFarki(s.tarih))}">${gunFarki(s.tarih) === 0 ? "Bugün" : gunFarki(s.tarih) + " gün"}</span><span class="ad">${esc(s.ad)}</span><span class="muted kucuk">${tarihYaz(s.tarih)}${s.kendi ? "" : " · " + s.tur}</span></div>`).join("")}
+      </div></div>
+    <div class="sutun"><h2>Derslerim</h2><div class="balonlar">${icerik().dersler.map((x) => balon(x, "#/ders/" + x.id, dersYuzde(x) ? `<br><span class="muted">%${dersYuzde(x)}</span>` : "")).join("")}</div></div>
+    <div class="satir" style="gap:10px">
+      <a class="kart" href="#/yanlislar" style="flex:1;text-decoration:none;color:inherit"><div class="muted kucuk" style="font-weight:800">Yanlış Defteri</div><div style="font-size:24px;font-weight:900">${v.yanlislar.length}</div><div class="muted kucuk">tekrar edilecek soru</div></a>
+      <a class="kart" href="#/takvim" style="flex:1;text-decoration:none;color:inherit"><div class="muted kucuk" style="font-weight:800">Bugünün planı</div><div style="font-weight:900;margin-top:4px">${plan.length ? plan.map((p) => esc(dersBul(p)?.ad || p)).join(", ") : "Plan yok"}</div></a>
+    </div>
+    ${icerik().not ? `<p class="muted kucuk">${esc(icerik().not)}</p>` : ""}
+  </div>`, "#/");
+}
+
+// ---------- Ders → Ünite → Konu ----------
+function dersSayfasi(id) {
+  const d = dersBul(id); if (!d) return (location.hash = "#/");
+  ciz(`<div class="sayfa">${ust(d.ad)}
+    <div class="satir"><div class="ilerleme" style="flex:1"><span style="width:${dersYuzde(d)}%"></span></div><b class="kucuk">%${dersYuzde(d)}</b></div>
+    <p class="muted kucuk" style="margin:0">Üniteler (MEB). Bir üniteye dokun.</p>
+    <div class="balonlar buyuk">${d.uniteler.map((u, i) => `<a class="balon" href="#/ders/${d.id}/${i}"><span class="top" style="background:${d.renk};opacity:${1 - i * 0.08}">${i + 1}. ${esc(u.ad)}</span><span class="ad muted">${u.konular.length} konu</span></a>`).join("")}</div>
+  </div>`, "#/");
+}
+function uniteSayfasi(id, ui) {
+  const d = dersBul(id), u = d?.uniteler[ui]; if (!u) return (location.hash = "#/");
+  ciz(`<div class="sayfa">${ust(u.ad, "#/ders/" + d.id)}
+    <div class="etiketler"><span class="etiket">${esc(d.ad)}</span><span class="etiket">${ui + 1}. ünite</span></div>
+    <div class="balonlar orta">${u.konular.map((k) => { const p = konuIlerleme(k.id); const ok = p.d >= 2 && p.d >= p.y;
+      return `<a class="balon" href="#/konu/${k.id}"><span class="top" style="background:${ok ? "var(--ok)" : d.renk}">${esc(k.ad)}</span><span class="ad muted">${p.d + p.y ? `${p.d} D · ${p.y} Y` : (k.sorular?.length || 0) + " soru"}</span></a>`; }).join("")}</div>
+  </div>`, "#/");
+}
+
+function konuSayfasi(tid, sekme = "bilgi") {
+  const r = konuBul(tid); if (!r) return (location.hash = "#/");
+  const { d, u, ui, k } = r, v = V();
+  const kendi = v.kendiBilgiler.filter((b) => b.tid === tid);
+  const qs = sorular(k);
+  let ic = "";
+  if (sekme === "bilgi") {
+    ic = (k.bilgi || []).map((b) => `<div class="bilgi-karti">${esc(b)}</div>`).join("") +
+      (k.formul || []).map((f) => `<div class="bilgi-karti formul">${esc(f)}</div>`).join("") +
+      kendi.map((b) => `<div class="bilgi-karti kendi"><div class="satir arasi"><span class="etiket">Benim notum</span><button class="ikon-btn" style="width:36px;height:36px" aria-label="Notu sil" onclick="EP.notSil('${b.id}')">${ik("cop", 18)}</button></div><div style="white-space:pre-line;margin-top:6px">${esc(b.metin)}</div></div>`).join("") +
+      `<button class="btn ikincil" onclick="EP.notEkle('${tid}')">${ik("arti", 18)} Bilgi / not ekle</button>`;
+  } else if (sekme === "soru") {
+    ic = (qs.length ? qs.map((s, i) => soruKarti(s, i + 1)).join("") : `<div class="bos">Bu konuda henüz soru yok.</div>`) +
+      `<button class="btn ikincil" onclick="EP.soruForm('${tid}')">${ik("arti", 18)} Soru ekle</button>`;
+  } else {
+    ic = `<a class="yt" href="${ytLink(k, d)}" target="_blank" rel="noopener"><span class="oynat">${ik("oynat", 20)}</span><span>${esc(k.ad)} – konu anlatımı<br><span class="muted kucuk">YouTube'da aç</span></span></a>
+      <a class="yt" href="${ytLink(k, d, "soru çözümü")}" target="_blank" rel="noopener"><span class="oynat">${ik("oynat", 20)}</span><span>${esc(k.ad)} – soru çözümü<br><span class="muted kucuk">YouTube'da aç</span></span></a>
+      <a class="yt" href="https://www.youtube.com/results?search_query=${encodeURIComponent("EBA " + V().sinif + ". sınıf " + d.ad + " " + k.ad)}" target="_blank" rel="noopener"><span class="oynat">${ik("oynat", 20)}</span><span>EBA / MEB anlatımları<br><span class="muted kucuk">YouTube'da aç</span></span></a>`;
+  }
+  ciz(`<div class="sayfa">${ust(k.ad, `#/ders/${d.id}/${ui}`)}
+    <div class="etiketler"><span class="etiket">${esc(d.ad)}</span><span class="etiket">${esc(u.ad)}</span></div>
+    <div class="sekmeler" role="tablist">
+      <button class="${sekme === "bilgi" ? "aktif" : ""}" onclick="EP.konu('${tid}','bilgi')">Bilgiler</button>
+      <button class="${sekme === "soru" ? "aktif" : ""}" onclick="EP.konu('${tid}','soru')">Sorular (${qs.length})</button>
+      <button class="${sekme === "video" ? "aktif" : ""}" onclick="EP.konu('${tid}','video')">Video</button>
+    </div><div class="sutun" id="ic">${ic}</div></div>`, "#/");
+}
+
+function soruKarti(s, no, testte = false) {
+  const kendi = !s.id.includes("#");
+  return `<div class="soru" id="s-${css(s.id)}">
+    <div class="satir arasi"><span class="etiket">${testte ? esc(konuBul(s.tid)?.k.ad || "") : "Soru " + no}${kendi ? " · eklediğim" : ""}</span>
+      ${kendi ? `<span class="satir" style="gap:6px"><button class="ikon-btn" style="width:36px;height:36px" aria-label="Düzenle" onclick="EP.soruForm('${s.tid}','${s.id}')">${ik("kalem", 16)}</button><button class="ikon-btn" style="width:36px;height:36px" aria-label="Sil" onclick="EP.soruSil('${s.id}')">${ik("cop", 16)}</button></span>` : ""}</div>
+    <div class="metin">${esc(s.s)}</div>
+    ${s.sekil || s.foto ? `<button class="btn cizgi kucuk" onclick="this.nextElementSibling.hidden=!this.nextElementSibling.hidden">Şekli göster / gizle</button><div class="sekil" hidden>${s.foto ? `<img src="${s.foto}" alt="Soru görseli" style="max-width:100%;border-radius:10px">` : sekilCiz(s.sekil)}</div>` : ""}
+    <div class="sutun" style="gap:8px">${s.c.map((c, i) => `<button class="secenek" data-i="${i}" onclick="EP.cevap('${s.id}',${i},${testte})"><b>${"ABCDE"[i]}</b><span>${esc(c)}</span></button>`).join("")}</div>
+    <div class="cozum" hidden></div></div>`;
+}
+const css = (id) => id.replace(/[^a-zA-Z0-9_-]/g, "_");
+
+function cevapla(id, i, testte) {
+  const s = soruBul(id); if (!s) return;
+  const kutu = document.getElementById("s-" + css(id)); if (!kutu || kutu.dataset.bitti) return;
+  kutu.dataset.bitti = "1";
+  const dogru = i === s.d;
+  kutu.querySelectorAll(".secenek").forEach((b) => { const n = +b.dataset.i; if (n === s.d) b.classList.add("dogru"); else if (n === i) b.classList.add("yanlis"); b.disabled = true; });
+  const cz = kutu.querySelector(".cozum"); cz.hidden = false;
+  cz.innerHTML = `<b style="color:${dogru ? "var(--ok)" : "var(--bad)"}">${dogru ? "Doğru!" : "Yanlış. Doğru cevap: " + "ABCDE"[s.d]}</b>${s.a ? "\n" + esc(s.a) : ""}`;
+  St.guncelle((v) => {
+    const p = v.ilerleme[s.tid] || { d: 0, y: 0 }; dogru ? p.d++ : p.y++; v.ilerleme[s.tid] = p;
+    v.cozumler = (v.cozumler || 0) + 1;
+    const y = v.yanlislar.find((x) => x.id === id);
+    if (!dogru) { if (y) y.tekrar = 0; else v.yanlislar.push({ id, tid: s.tid, t: new Date().toISOString(), tekrar: 0 }); }
+    else if (y) { y.tekrar++; if (y.tekrar >= 2) v.yanlislar = v.yanlislar.filter((x) => x.id !== id); }
+  });
+  if (testte && oturum) { dogru ? oturum.dogru++ : oturum.yanlis++; const ileri = document.getElementById("ileri"); if (ileri) ileri.hidden = false; }
+}
+
+// ---------- Sınava hazırlık ----------
+function hazirlik(id) {
+  if (!id) {
+    return ciz(`<div class="sayfa"><div class="ust">${avatar()}<div class="baslik"><h1>Sınava Hazırlık</h1></div></div>
+      <p class="muted" style="margin:0">Ders seç, istediğin konuları işaretle, karışık test çöz. Her konunun videosu da burada.</p>
+      <div class="balonlar">${icerik().dersler.map((x) => balon(x, "#/hazirlik/" + x.id)).join("")}</div>
+      <a class="btn ikincil" href="#/yanlislar">${ik("defter", 18)} Yanlış Defterimi tekrar et</a></div>`, "#/hazirlik");
+  }
+  const d = dersBul(id); if (!d) return (location.hash = "#/hazirlik");
+  ciz(`<div class="sayfa">${ust(d.ad + " · Hazırlık", "#/hazirlik")}
+    <div class="satir arasi"><button class="btn cizgi kucuk" onclick="document.querySelectorAll('.kk').forEach(c=>c.checked=true)">Tümünü seç</button>
+      <label class="satir kucuk" style="font-weight:800">Soru sayısı <select id="adet" style="min-height:40px;border-radius:12px;padding:0 8px;border:2px solid var(--line);background:var(--card)"><option>10</option><option selected>20</option><option>40</option></select></label></div>
+    ${d.uniteler.map((u) => `<div class="sutun" style="gap:8px"><h3>${esc(u.ad)}</h3>${u.konular.map((k) => `<div class="satir" style="gap:8px"><label class="onay-kutu" style="flex:1"><input type="checkbox" class="kk" value="${k.id}"> ${esc(k.ad)} <span class="muted kucuk">(${sorular(k).length})</span></label><a class="ikon-btn" href="${ytLink(k, d)}" target="_blank" rel="noopener" aria-label="${esc(k.ad)} videosu" style="background:#E62117;color:#fff">${ik("oynat", 18)}</a></div>`).join("")}</div>`).join("")}
+    <button class="btn tam" onclick="EP.testBaslat()">Testi başlat</button></div>`, "#/hazirlik");
+}
+function testBaslat(idler, baslik = "Karışık test") {
+  if (!idler) {
+    const tids = [...document.querySelectorAll(".kk:checked")].map((c) => c.value);
+    if (!tids.length) return toast("En az bir konu seç.");
+    const adet = +document.getElementById("adet").value;
+    idler = tids.flatMap((t) => sorular(konuBul(t).k).map((s) => s.id)).sort(() => Math.random() - 0.5).slice(0, adet);
+  }
+  if (!idler.length) return toast("Seçtiğin konularda soru yok.");
+  oturum = { idler, i: 0, dogru: 0, yanlis: 0, baslik, geri: location.hash };
+  testCiz();
+}
+function testCiz() {
+  const o = oturum; if (!o) return;
+  if (o.i >= o.idler.length) {
+    const yuzde = Math.round((o.dogru / o.idler.length) * 100);
+    return ciz(`<div class="sayfa">${ust("Sonuç", o.geri)}<div class="kart" style="text-align:center"><div style="font-size:48px;font-weight:900;color:${yuzde >= 70 ? "var(--ok)" : yuzde >= 40 ? "#B5651D" : "var(--bad)"}">%${yuzde}</div>
+      <div style="font-weight:800">${o.dogru} doğru · ${o.yanlis} yanlış · ${o.idler.length - o.dogru - o.yanlis} boş</div><p class="muted">Yanlışların Yanlış Defteri'ne eklendi. 2 kez doğru yapınca defterden çıkar.</p></div>
+      <a class="btn tam" href="${o.geri}">Yeni test</a><a class="btn ikincil tam" href="#/yanlislar">Yanlış Defteri</a></div>`, "#/hazirlik");
+  }
+  const s = soruBul(o.idler[o.i]);
+  ciz(`<div class="sayfa">${ust(o.baslik, o.geri, `<span class="rozet">${o.i + 1}/${o.idler.length}</span>`)}
+    <div class="ilerleme"><span style="width:${(o.i / o.idler.length) * 100}%;background:var(--primary)"></span></div>
+    ${s ? soruKarti(s, o.i + 1, true) : `<div class="bos">Soru bulunamadı.</div>`}
+    <div class="satir"><button class="btn cizgi" style="flex:1" onclick="EP.testIleri()">Boş geç</button><button class="btn" id="ileri" style="flex:1" hidden onclick="EP.testIleri()">Sonraki →</button></div></div>`, "#/hazirlik");
+}
+
+// ---------- Yanlış defteri ----------
+function yanlislar() {
+  const v = V();
+  const gruplar = {};
+  v.yanlislar.forEach((y) => { const r = konuBul(y.tid); if (!r) return; (gruplar[r.d.id] = gruplar[r.d.id] || { d: r.d, l: [] }).l.push(y); });
+  ciz(`<div class="sayfa"><div class="ust">${avatar()}<div class="baslik"><h1>Yanlış Defteri</h1></div></div>
+    <p class="muted" style="margin:0">Yanlış yaptığın sorular burada birikir. Aynı soruyu 2 kez doğru yapınca defterden silinir.</p>
+    ${v.yanlislar.length ? `<button class="btn tam" onclick="EP.yanlisTest()">Hepsini tekrar et (${v.yanlislar.length})</button>` +
+      Object.values(gruplar).map((g) => `<div class="liste-oge"><span class="balon"><span class="top" style="background:${g.d.renk};width:48px;height:48px;font-size:13px">${g.d.kisa}</span></span><div style="flex:1"><b>${esc(g.d.ad)}</b><div class="muted kucuk">${g.l.length} soru · ${[...new Set(g.l.map((y) => konuBul(y.tid).k.ad))].slice(0, 3).map(esc).join(", ")}</div></div><button class="btn kucuk" onclick="EP.yanlisTest('${g.d.id}')">Çöz</button></div>`).join("")
+      : `<div class="bos">Defter boş. Harika gidiyorsun!</div>`}</div>`, "#/yanlislar");
+}
+
+// ---------- Takvim ve plan ----------
+function takvim() {
+  const v = V();
+  const liste = [...v.sinavlar.map((s) => ({ ...s, kendi: true })), ...window.RESMI_TARIHLER.filter((r) => r.sinif.includes(v.sinif)).map((r) => ({ ad: r.ad, tarih: r.t, tur: r.tur }))]
+    .sort((a, b) => a.tarih.localeCompare(b.tarih));
+  const gelecek = liste.filter((s) => gunFarki(s.tarih) >= 0), gecmis = liste.filter((s) => gunFarki(s.tarih) < 0 && s.kendi).slice(-5);
+  const oge = (s) => { const t = new Date(s.tarih + "T00:00:00");
+    return `<div class="liste-oge" style="${gunFarki(s.tarih) < 0 ? "opacity:.55" : ""}"><div class="tarih-kutu">${t.getDate()}<small>${AYLAR[t.getMonth()].toLocaleUpperCase("tr")}</small></div>
+      <div style="flex:1;min-width:0"><b>${esc(s.ad)}</b><div class="muted kucuk">${s.kendi ? (s.ders ? esc(dersBul(s.ders)?.ad || "") + " · " : "") + "Kendi sınavım" : s.tur + " takvimi"}${gunFarki(s.tarih) >= 0 ? " · " + (gunFarki(s.tarih) === 0 ? "bugün" : gunFarki(s.tarih) + " gün kaldı") : ""}${s.not ? " · " + esc(s.not) : ""}</div></div>
+      ${s.kendi ? `<button class="ikon-btn" aria-label="Sınavı sil" onclick="EP.sinavSil('${s.id}')">${ik("cop", 18)}</button>` : ""}</div>`; };
+  const bugunNo = (new Date().getDay() + 6) % 7;
+  ciz(`<div class="sayfa"><div class="ust">${avatar()}<div class="baslik"><h1>Takvim</h1></div></div>
+    <form class="form kart" id="sf"><h2>Sınav ekle</h2>
+      <label>Ders<select name="ders"><option value="">Genel / deneme</option>${icerik().dersler.map((d) => `<option value="${d.id}">${esc(d.ad)}</option>`).join("")}</select></label>
+      <label>Sınav adı<input name="ad" required placeholder="ör. Fizik 1. yazılı"></label>
+      <label>Tarih<input name="tarih" type="date" required></label>
+      <label>Not (isteğe bağlı)<input name="not" placeholder="ör. Optik ve elektrik konuları"></label>
+      <button class="btn" type="submit">Ekle</button></form>
+    <h2>Yaklaşanlar</h2>${gelecek.map(oge).join("") || `<div class="bos">Yaklaşan sınav yok.</div>`}
+    ${gecmis.length ? `<h3 class="muted">Geçmiş sınavlarım</h3>${gecmis.map(oge).join("")}` : ""}
+    <div class="satir arasi"><h2>Haftalık çalışma planı</h2><span class="muted kucuk">Güne dokun</span></div>
+    <div class="plan">${GUNLER.map((g, i) => `<div class="gun-k ${i === bugunNo ? "bugun" : ""}" onclick="EP.planGun(${i})" role="button" tabindex="0"><div class="g">${g}</div>${(v.plan[i] || []).map((id) => { const d = dersBul(id); return d ? `<span class="cip" style="background:${d.renk}">${d.kisa}</span>` : ""; }).join("")}</div>`).join("")}</div>
+  </div>`, "#/takvim");
+  document.getElementById("sf").addEventListener("submit", (e) => {
+    e.preventDefault(); const f = new FormData(e.target);
+    St.guncelle((v) => v.sinavlar.push({ id: "s" + Date.now(), ders: f.get("ders"), ad: f.get("ad").trim(), tarih: f.get("tarih"), not: f.get("not").trim() }));
+    toast("Sınav eklendi, ana sayfada görünecek."); takvim();
+  });
+}
+function planGun(i) {
+  const secili = V().plan[i] || [];
+  const m = modal(`<h2>${["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar"][i]} planı</h2><p class="muted kucuk">Bu gün çalışacağın dersleri seç.</p>
+    <div class="sutun">${icerik().dersler.map((d) => `<label class="onay-kutu"><input type="checkbox" value="${d.id}" ${secili.includes(d.id) ? "checked" : ""}> <span class="cip" style="background:${d.renk};font-size:11px">${d.kisa}</span> ${esc(d.ad)}</label>`).join("")}</div>
+    <button class="btn tam" style="margin-top:14px" id="pk">Kaydet</button>`);
+  m.querySelector("#pk").onclick = () => { const s = [...m.querySelectorAll("input:checked")].map((c) => c.value); St.guncelle((v) => (v.plan[i] = s)); m.remove(); takvim(); };
+}
+
+// ---------- Duyurular ----------
+function duyuruSayfasi() {
+  const l = duyurular();
+  St.guncelle((v) => (v.gorulenDuyurular = [...new Set([...v.gorulenDuyurular, ...l.map((x) => x.id)])]));
+  ciz(`<div class="sayfa">${ust("MEB duyuruları")}
+    ${l.map((x) => `<div class="kart sutun" style="gap:6px"><span class="muted kucuk" style="font-weight:800">${tarihYaz(x.t)}</span><h3>${esc(x.baslik)}</h3><div style="line-height:1.5">${esc(x.metin)}</div>${x.link ? `<a href="${esc(x.link)}" target="_blank" rel="noopener" style="font-weight:800">Kaynağa git →</a>` : ""}</div>`).join("") || `<div class="bos">Duyuru yok.</div>`}
+  </div>`, "#/");
+}
+
+// ---------- Profil ----------
+function profil() {
+  const v = V(), a = v.arka || {};
+  const temalar = [["varsayilan", "Açık", "#F3F5FB", "#1E2233"], ["koyu", "Koyu", "#141726", "#F1F2F8"], ["nane", "Nane", "#E9F6F0", "#1E2233"], ["lavanta", "Lavanta", "#F1ECFA", "#1E2233"], ["gunbatimi", "Gün batımı", "#FFF3EA", "#1E2233"], ["foto", "Fotoğrafım", "#DDD", "#1E2233"]];
+  ciz(`<div class="sayfa">${ust("Profil")}
+    <div class="kart satir" style="gap:14px">${avatar("width:72px;height:72px;border-radius:36px;font-size:28px")}<div style="flex:1"><h2>${esc(v.kullaniciAdi)}</h2><div class="muted kucuk">${v.sinif}. sınıf · Sayısal</div></div></div>
+    <label class="btn ikincil">Profil fotoğrafı seç<input type="file" accept="image/*" hidden onchange="EP.foto(this,'profil')"></label>
+    ${v.foto ? `<button class="btn cizgi" onclick="EP.fotoSil()">Fotoğrafı kaldır</button>` : ""}
+    <h2>Arka plan</h2>
+    <div class="tema-sec">${temalar.map(([k, ad, bg, ink]) => `<button class="${(a.tema || "varsayilan") === k ? "aktif" : ""}" style="background:${k === "foto" && a.foto ? `url(${a.foto}) center/cover` : bg};color:${ink}" onclick="EP.tema('${k}')">${ad}</button>`).join("")}</div>
+    <label class="btn ikincil">Arka plan fotoğrafı yükle<input type="file" accept="image/*" hidden onchange="EP.foto(this,'arka')"></label>
+    ${St.DEMO ? `<div class="uyari">Demo modu: veriler sadece bu telefonda. Bulut için KURULUM.md.</div>` : ""}
+    <button class="btn cizgi" onclick="EP.cikis()">Çıkış yap</button></div>`, "#/");
+}
+
+// ---------- Veli ekranı ----------
+async function veli() {
+  if (!veliAcik) {
+    ciz(`<div class="sayfa"><div class="ust">${avatar()}<div class="baslik"><h1>Veli ekranı</h1></div></div>
+      <form class="form kart pin" id="pf"><label>Veli PIN'i<input name="pin" type="password" inputmode="numeric" maxlength="4" autocomplete="off" required></label><button class="btn" type="submit">Aç</button></form></div>`, "#/veli");
+    document.getElementById("pf").addEventListener("submit", async (e) => {
+      e.preventDefault(); const p = new FormData(e.target).get("pin");
+      if ((await sha(p)) === V().veliPin) { veliAcik = true; veli(); } else toast("PIN yanlış.");
+    });
+    return;
+  }
+  const v = await St.tazele();
+  const g = v.girisler.map((x) => new Date(x));
+  const hafta = g.filter((x) => Date.now() - x < 7 * 864e5).length;
+  const gunluk = Array.from({ length: 14 }, (_, i) => { const t = bugun(); t.setDate(t.getDate() - 13 + i); const n = g.filter((x) => x >= t && x < new Date(+t + 864e5)).length; return { t, n }; });
+  const enCok = Math.max(1, ...gunluk.map((x) => x.n));
+  const top = Object.values(v.ilerleme).reduce((a, p) => ({ d: a.d + p.d, y: a.y + p.y }), { d: 0, y: 0 });
+  const basari = top.d + top.y ? Math.round((top.d / (top.d + top.y)) * 100) : 0;
+  const son = g[g.length - 1];
+  const veliCihaz = localStorage.getItem("ep_veli_cihazi") === "1";
+  ciz(`<div class="sayfa"><div class="ust">${avatar()}<div class="baslik"><h1>Veli ekranı</h1><div class="muted kucuk">${esc(v.kullaniciAdi)} · ${v.sinif}. sınıf</div></div><button class="btn cizgi kucuk" onclick="EP.veliKapat()">Kilitle</button></div>
+    <div class="istat">
+      <div class="kart"><div class="muted kucuk" style="font-weight:800">Toplam giriş</div><div class="sayi">${g.length}</div></div>
+      <div class="kart"><div class="muted kucuk" style="font-weight:800">Son 7 gün</div><div class="sayi">${hafta}</div></div>
+      <div class="kart"><div class="muted kucuk" style="font-weight:800">Çözülen soru</div><div class="sayi">${top.d + top.y}</div></div>
+      <div class="kart"><div class="muted kucuk" style="font-weight:800">Başarı</div><div class="sayi">%${basari}</div></div>
+    </div>
+    <div class="kart sutun"><div class="satir arasi"><h3>Son 14 gün girişleri</h3><span class="muted kucuk">Son: ${son ? son.toLocaleString("tr-TR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—"}</span></div>
+      <div class="cubuklar">${gunluk.map((x) => `<div><span style="font-weight:900;color:var(--ink)">${x.n || ""}</span><span class="c" style="height:${(x.n / enCok) * 80}px;${x.n ? "" : "background:var(--line)"}"></span>${x.t.getDate()}</div>`).join("")}</div></div>
+    <div class="kart sutun"><h3>Derslere göre</h3>${icerik().dersler.map((d) => { const p = tumKonular(d).reduce((a, k) => { const q = konuIlerleme(k.id); return { d: a.d + q.d, y: a.y + q.y }; }, { d: 0, y: 0 });
+      return `<div class="sutun" style="gap:4px"><div class="satir arasi kucuk"><b>${esc(d.ad)}</b><span class="muted">${p.d} D · ${p.y} Y · konu %${dersYuzde(d)}</span></div><div class="ilerleme"><span style="width:${dersYuzde(d)}%"></span></div></div>`; }).join("")}</div>
+    <div class="kart sutun"><h3>Diğer</h3><div class="kucuk">Yanlış Defteri'nde <b>${v.yanlislar.length}</b> soru · Eklenen sınav <b>${v.sinavlar.length}</b> · Eklenen soru <b>${v.kendiSorular.length}</b></div></div>
+    <div class="kart sutun"><h3>Sınıf</h3><p class="muted kucuk" style="margin:0">Sınıf değişince dersler, konular, sorular ve takvim yeni sınıfa göre gelir. Eski ilerleme silinmez.</p>
+      <div class="sekmeler"><button class="${v.sinif === 11 ? "aktif" : ""}" onclick="EP.sinif(11)">11. sınıf</button><button class="${v.sinif === 12 ? "aktif" : ""}" onclick="EP.sinif(12)">12. sınıf</button></div></div>
+    <div class="kart sutun"><h3>Bu cihaz</h3><label class="onay-kutu" style="padding:0"><input type="checkbox" ${veliCihaz ? "checked" : ""} onchange="EP.veliCihaz(this.checked)"> Bu telefon veli telefonu (girişleri sayma)</label></div>
+    <form class="form kart pin" id="yp"><h3>PIN değiştir</h3><input name="pin" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required placeholder="Yeni PIN"><button class="btn ikincil" type="submit">Kaydet</button></form>
+  </div>`, "#/veli");
+  document.getElementById("yp").addEventListener("submit", async (e) => { e.preventDefault(); const h = await sha(new FormData(e.target).get("pin")); St.guncelle((v) => (v.veliPin = h)); toast("PIN değişti."); e.target.reset(); });
+}
+
+// ---------- Formlar ----------
+function soruForm(tid, id) {
+  const s = id ? soruBul(id) : { s: "", c: ["", "", "", "", ""], d: 0, a: "" };
+  const m = modal(`<h2>${id ? "Soruyu düzenle" : "Soru ekle"}</h2><p class="muted kucuk">${esc(konuBul(tid).k.ad)} konusuna eklenir. Kitaptan, okuldan ya da kendi yazdığın soruyu girebilirsin.</p>
+    <form class="form" id="qf"><label>Soru<textarea name="s" required>${esc(s.s)}</textarea></label>
+      ${"ABCDE".split("").map((h, i) => `<label>${h} şıkkı<input name="c${i}" ${i < 2 ? "required" : ""} value="${esc(s.c[i] || "")}"></label>`).join("")}
+      <label>Doğru cevap<select name="d">${"ABCDE".split("").map((h, i) => `<option value="${i}" ${s.d === i ? "selected" : ""}>${h}</option>`).join("")}</select></label>
+      <label>Çözüm / açıklama (isteğe bağlı)<textarea name="a">${esc(s.a || "")}</textarea></label>
+      <label>Şekil fotoğrafı (isteğe bağlı)<input type="file" name="foto" accept="image/*"></label>
+      <button class="btn" type="submit">Kaydet</button></form>`);
+  m.querySelector("#qf").addEventListener("submit", async (e) => {
+    e.preventDefault(); const f = new FormData(e.target);
+    const c = [0, 1, 2, 3, 4].map((i) => f.get("c" + i).trim()).filter(Boolean);
+    const d = +f.get("d"); if (d >= c.length) return toast("Doğru cevap boş bir şık olamaz.");
+    const dosya = f.get("foto"); const foto = dosya && dosya.size ? await St.resimKucult(dosya, 700, 0.7) : s.foto || "";
+    const yeni = { id: id || "k" + Date.now(), tid, s: f.get("s").trim(), c, d, a: f.get("a").trim(), foto };
+    St.guncelle((v) => { const i = v.kendiSorular.findIndex((x) => x.id === yeni.id); i >= 0 ? (v.kendiSorular[i] = yeni) : v.kendiSorular.push(yeni); });
+    m.remove(); toast("Soru kaydedildi."); konuSayfasi(tid, "soru");
+  });
+}
+function notEkle(tid) {
+  const m = modal(`<h2>Bilgi / not ekle</h2><form class="form" id="nf"><label>Not<textarea name="m" required placeholder="ör. Öğretmenin verdiği ipucu, formül, özet…"></textarea></label><button class="btn" type="submit">Kaydet</button></form>`);
+  m.querySelector("#nf").addEventListener("submit", (e) => { e.preventDefault(); const t = new FormData(e.target).get("m").trim();
+    St.guncelle((v) => v.kendiBilgiler.push({ id: "n" + Date.now(), tid, metin: t })); m.remove(); konuSayfasi(tid, "bilgi"); });
+}
+
+// ---------- Global eylemler (HTML'den çağrılır) ----------
+window.EP = {
+  konu: (t, s) => konuSayfasi(t, s),
+  cevap: cevapla,
+  soruForm, notEkle,
+  notSil: (id) => { const b = V().kendiBilgiler.find((x) => x.id === id); St.guncelle((v) => (v.kendiBilgiler = v.kendiBilgiler.filter((x) => x.id !== id))); konuSayfasi(b.tid, "bilgi"); },
+  soruSil: async (id) => { if (!(await onay("Bu soru silinsin mi?", "Sil"))) return; const s = soruBul(id); St.guncelle((v) => { v.kendiSorular = v.kendiSorular.filter((x) => x.id !== id); v.yanlislar = v.yanlislar.filter((x) => x.id !== id); }); konuSayfasi(s.tid, "soru"); },
+  testBaslat: () => testBaslat(),
+  testIleri: () => { oturum.i++; testCiz(); },
+  yanlisTest: (dersId) => { const l = V().yanlislar.filter((y) => !dersId || konuBul(y.tid)?.d.id === dersId).map((y) => y.id); testBaslat(l, "Yanlış tekrarı"); oturum.geri = "#/yanlislar"; },
+  sinavSil: (id) => { St.guncelle((v) => (v.sinavlar = v.sinavlar.filter((s) => s.id !== id))); takvim(); },
+  planGun,
+  tema: (k) => { if (k === "foto" && !V().arka?.foto) return toast("Önce arka plan fotoğrafı yükle."); St.guncelle((v) => (v.arka = { ...v.arka, tema: k })); arkaPlanUygula(); profil(); },
+  foto: async (inp, tur) => { const f = inp.files[0]; if (!f) return; const u = await St.resimKucult(f, tur === "arka" ? 900 : 256, tur === "arka" ? 0.6 : 0.8);
+    St.guncelle((v) => { if (tur === "arka") v.arka = { tema: "foto", foto: u }; else v.foto = u; }); arkaPlanUygula(); profil(); },
+  fotoSil: () => { St.guncelle((v) => (v.foto = "")); profil(); },
+  cikis: async () => { if (await onay(St.DEMO ? "Demo modunda çıkış yapınca bu telefondaki tüm veriler silinir. Emin misin?" : "Çıkış yapılsın mı?", "Çıkış yap")) St.cikis(); },
+  veliKapat: () => { veliAcik = false; location.hash = "#/"; },
+  veliCihaz: (b) => { b ? localStorage.setItem("ep_veli_cihazi", "1") : localStorage.removeItem("ep_veli_cihazi"); toast(b ? "Bu telefondaki girişler sayılmayacak." : "Bu telefondaki girişler sayılacak."); },
+  sinif: async (n) => { if (V().sinif === n) return; if (!(await onay(`${n}. sınıfa geçilsin mi?`, "Geç"))) return; St.guncelle((v) => (v.sinif = n)); toast(`${n}. sınıf içerikleri yüklendi.`); veli(); }
+};
+
+// ---------- Yönlendirme ----------
+function yonlendir() {
+  const p = location.hash.replace(/^#\/?/, "").split("/");
+  if (p[0] !== "veli") veliAcik = veliAcik && p[0] === "veli";
+  switch (p[0]) {
+    case "ders": return p[2] !== undefined ? uniteSayfasi(p[1], +p[2]) : dersSayfasi(p[1]);
+    case "konu": return konuSayfasi(p[1]);
+    case "hazirlik": return hazirlik(p[1]);
+    case "takvim": return takvim();
+    case "yanlislar": return yanlislar();
+    case "veli": return veli();
+    case "profil": return profil();
+    case "duyurular": return duyuruSayfasi();
+    default: return anaSayfa();
+  }
+}
+
+async function basla() {
+  arkaPlanUygula();
+  St.girisKaydet();
+  window.addEventListener("hashchange", yonlendir);
+  yonlendir();
+  try { const r = await fetch("duyurular.json?" + Date.now()); if (r.ok) { duyurularUzak = await r.json(); if (!location.hash || location.hash === "#/") anaSayfa(); } } catch (_) {}
+}
+
+(async () => {
+  try { if (await St.oturumBekle()) basla(); else girisEkrani(); }
+  catch (e) { app.innerHTML = `<div class="giris"><h1>Bağlantı sorunu</h1><p>${esc(e.message)}</p><button class="btn" onclick="location.reload()">Tekrar dene</button></div>`; }
+})();
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
