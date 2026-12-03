@@ -3,6 +3,20 @@ import * as St from "./store.js";
 import { sekilCiz } from "./figures.js";
 
 const app = document.getElementById("app");
+
+// Şıkları dengele: sayısal şıklar küçükten büyüğe sıralanır, diğerleri soruya özgü sabit bir sırayla karıştırılır.
+// Böylece doğru cevaplar tek bir harfte toplanmaz; sıra her açılışta aynı kalır.
+(function secenekleriDuzenle() {
+  const tohum = (s) => { let h = 2166136261; for (const ch of s) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return h >>> 0; };
+  const rastgele = (t) => () => { t |= 0; t = (t + 0x6D2B79F5) | 0; let r = Math.imul(t ^ (t >>> 15), 1 | t); r = (r + Math.imul(r ^ (r >>> 7), 61 | r)) ^ r; return ((r ^ (r >>> 14)) >>> 0) / 4294967296; };
+  const sayi = (x) => { const m = String(x).replace(/−/g, "-").replace(",", ".").match(/^-?\d+(\.\d+)?$/); return m ? parseFloat(m[0]) : null; };
+  [window.ICERIK_11, window.ICERIK_12].forEach((I) => I && I.dersler.forEach((d) => d.uniteler.forEach((u) => u.konular.forEach((k) => (k.sorular || []).forEach((s, i) => {
+    const ciftler = s.c.map((x, j) => ({ x, dogru: j === s.d }));
+    if (ciftler.every((p) => sayi(p.x) !== null)) ciftler.sort((p, q) => sayi(p.x) - sayi(q.x));
+    else { const r = rastgele(tohum(k.id + "#" + i)); for (let j = ciftler.length - 1; j > 0; j--) { const m = Math.floor(r() * (j + 1)); [ciftler[j], ciftler[m]] = [ciftler[m], ciftler[j]]; } }
+    s.c = ciftler.map((p) => p.x); s.d = ciftler.findIndex((p) => p.dogru);
+  })))));
+})();
 const GUNLER = ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"];
 const AYLAR = ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"];
 const IKON = {
@@ -220,12 +234,24 @@ function konuSayfasi(tid, sekme = "bilgi") {
 function soruKarti(s, no, testte = false) {
   const kendi = !s.id.includes("#");
   return `<div class="soru" id="s-${css(s.id)}">
-    <div class="satir arasi"><span class="etiket">${testte ? esc(konuBul(s.tid)?.k.ad || "") : "Soru " + no}${kendi ? " · eklediğim" : ""}</span>
+    <div class="satir arasi"><span class="etiketler"><span class="etiket">${testte ? esc(konuBul(s.tid)?.k.ad || "") : "Soru " + no}${kendi ? " · eklediğim" : ""}</span>${kendi ? "" : `<span class="etiket z${s.z || 2}">${ZORLUK[s.z || 2]}</span>`}</span>
       ${kendi ? `<span class="satir" style="gap:6px"><button class="ikon-btn" style="width:36px;height:36px" aria-label="Düzenle" onclick="EP.soruForm('${s.tid}','${s.id}')">${ik("kalem", 16)}</button><button class="ikon-btn" style="width:36px;height:36px" aria-label="Sil" onclick="EP.soruSil('${s.id}')">${ik("cop", 16)}</button></span>` : ""}</div>
     <div class="metin">${esc(s.s)}</div>
     ${s.sekil || s.foto ? `<button class="btn cizgi kucuk" onclick="this.nextElementSibling.hidden=!this.nextElementSibling.hidden">Şekli göster / gizle</button><div class="sekil" hidden>${s.foto ? `<img src="${s.foto}" alt="Soru görseli" style="max-width:100%;border-radius:10px">` : sekilCiz(s.sekil)}</div>` : ""}
     <div class="sutun" style="gap:8px">${s.c.map((c, i) => `<button class="secenek" data-i="${i}" onclick="EP.cevap('${s.id}',${i},${testte})"><b>${"ABCDE"[i]}</b><span>${esc(c)}</span></button>`).join("")}</div>
-    <div class="cozum" hidden></div></div>`;
+    <div class="cozum" hidden></div>
+    ${kendi ? "" : `<button class="hata-btn" onclick="EP.hataBildir('${s.id}')">Bu soruda hata var</button>`}</div>`;
+}
+const ZORLUK = { 1: "Kolay", 2: "Orta", 3: "Zor" };
+function hataBildir(id) {
+  const s = soruBul(id); if (!s) return;
+  const m = modal(`<h2>Hata bildir</h2><p class="muted kucuk">${esc(s.s.slice(0, 140))}${s.s.length > 140 ? "…" : ""}</p>
+    <form class="form" id="hf"><label>Ne yanlış? (isteğe bağlı)<textarea name="not" placeholder="ör. Doğru cevap C olmalı, çünkü…"></textarea></label><button class="btn" type="submit">Gönder</button></form>`);
+  m.querySelector("#hf").addEventListener("submit", (e) => {
+    e.preventDefault(); const not = new FormData(e.target).get("not").trim();
+    St.guncelle((v) => { v.bildirimler = [...(v.bildirimler || []).filter((b) => b.id !== id), { id, tid: s.tid, t: new Date().toISOString(), not }].slice(-100); });
+    m.remove(); toast("Teşekkürler, bildirimin iletildi.");
+  });
 }
 const css = (id) => id.replace(/[^a-zA-Z0-9_-]/g, "_");
 
@@ -259,6 +285,7 @@ function hazirlik(id) {
   ciz(`<div class="sayfa">${ust(d.ad + " · Hazırlık", "#/hazirlik")}
     <div class="satir arasi"><button class="btn cizgi kucuk" onclick="document.querySelectorAll('.kk').forEach(c=>c.checked=true)">Tümünü seç</button>
       <label class="satir kucuk" style="font-weight:800">Soru sayısı <select id="adet" style="min-height:40px;border-radius:12px;padding:0 8px;border:2px solid var(--line);background:var(--card)"><option>10</option><option selected>20</option><option>40</option></select></label></div>
+    <div class="satir" style="gap:8px"><span class="kucuk" style="font-weight:800">Zorluk</span><select id="zorluk" style="flex:1;min-height:40px;border-radius:12px;padding:0 8px;border:2px solid var(--line);background:var(--card)"><option value="0">Hepsi</option><option value="1">Kolay</option><option value="2">Orta</option><option value="3">Zor</option></select></div>
     ${d.uniteler.map((u) => `<div class="sutun" style="gap:8px"><h3>${esc(u.ad)}</h3>${u.konular.map((k) => `<div class="satir" style="gap:8px"><label class="onay-kutu" style="flex:1"><input type="checkbox" class="kk" value="${k.id}"> ${esc(k.ad)} <span class="muted kucuk">(${sorular(k).length})</span></label><a class="ikon-btn" href="${ytLink(k, d)}" target="_blank" rel="noopener" aria-label="${esc(k.ad)} videosu" style="background:#E62117;color:#fff">${ik("oynat", 18)}</a></div>`).join("")}</div>`).join("")}
     <button class="btn tam" onclick="EP.testBaslat()">Testi başlat</button></div>`, "#/hazirlik");
 }
@@ -267,7 +294,8 @@ function testBaslat(idler, baslik = "Karışık test") {
     const tids = [...document.querySelectorAll(".kk:checked")].map((c) => c.value);
     if (!tids.length) return toast("En az bir konu seç.");
     const adet = +document.getElementById("adet").value;
-    idler = tids.flatMap((t) => sorular(konuBul(t).k).map((s) => s.id)).sort(() => Math.random() - 0.5).slice(0, adet);
+    const zr = +(document.getElementById("zorluk")?.value || 0);
+    idler = tids.flatMap((t) => sorular(konuBul(t).k).filter((s) => !zr || (s.z || 2) === zr).map((s) => s.id)).sort(() => Math.random() - 0.5).slice(0, adet);
   }
   if (!idler.length) return toast("Seçtiğin konularda soru yok.");
   oturum = { idler, i: 0, dogru: 0, yanlis: 0, baslik, geri: location.hash };
@@ -649,6 +677,11 @@ async function adminSayfasi(kuid) {
   const onayKart = (k, red) => `<div class="liste-oge" style="flex-wrap:wrap"><div style="flex:1;min-width:140px"><b>${esc(k.kullaniciAdi || "(adsız)")}</b><div class="muted kucuk">${red ? "Reddedildi" : "Kayıt: " + new Date(k.olusturma).toLocaleString("tr-TR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</div></div>
     ${red ? "" : `<button class="btn kucuk tehlike" onclick="EP.adminOnay('${k.uid}','red')">Reddet</button>`}<button class="btn kucuk" style="background:var(--ok);color:#fff" onclick="EP.adminOnay('${k.uid}','onayli')">Onayla</button></div>`;
   ciz(`<div class="sayfa"><div class="ust">${avatar()}<div class="baslik"><h1>Admin</h1><div class="muted kucuk">${onayli.length} onaylı profil</div></div></div>
+    ${(() => { const b = ogrenciler.flatMap((k) => (k.bildirimler || []).map((x) => ({ ...x, kuid: k.uid, ad: k.kullaniciAdi }))).sort((x, y) => y.t.localeCompare(x.t));
+      return b.length ? `<h2>Hata bildirimleri (${b.length})</h2>${b.map((x) => { const s = soruBul(x.id); const r = konuBul(x.tid);
+        return `<div class="kart sutun" style="gap:6px"><span class="muted kucuk" style="font-weight:800">${esc(x.ad)} · ${esc(r?.d.ad || "")} › ${esc(r?.k.ad || "")} · ${new Date(x.t).toLocaleDateString("tr-TR")}</span>
+          <div class="kucuk">${esc(s ? s.s : "(soru bulunamadı)")}</div>${s ? `<div class="kucuk">Kayıtlı cevap: <b>${"ABCDE"[s.d]}) ${esc(s.c[s.d])}</b></div>` : ""}${x.not ? `<div class="uyari">${esc(x.not)}</div>` : ""}
+          <div class="satir" style="gap:8px"><a class="btn kucuk ikincil" href="#/konu/${x.tid}">Konuya git</a><button class="btn kucuk" onclick="EP.bildirimKapat('${x.kuid}','${x.id.replace(/'/g, "\\'")}')">Çözüldü</button></div></div>`; }).join("")}` : ""; })()}
     ${bekleyenler.length ? `<h2>Onay bekleyenler (${bekleyenler.length})</h2>${bekleyenler.map((k) => onayKart(k)).join("")}` : ""}
     <h2>Profiller</h2>
     ${onayli.map((k) => { const o = kisaOzet(k);
@@ -691,6 +724,8 @@ window.EP = {
     try { await St.kullaniciGuncelle(kuid, { onay: d }); toast(d === "onayli" ? "Hesap onaylandı." : "Hesap reddedildi."); } catch (e) { toast("Olmadı: " + e.message); }
     adminSayfasi();
   },
+  hataBildir,
+  bildirimKapat: async (kuid, id) => { try { const l = await St.tumKullanicilar(); const k = l.find((x) => x.uid === kuid); await St.kullaniciGuncelle(kuid, { bildirimler: (k.bildirimler || []).filter((b) => b.id !== id) }); toast("Bildirim kapatıldı."); } catch (e) { toast("Olmadı: " + e.message); } adminSayfasi(); },
   adminSinif: async (kuid, n) => { try { await St.kullaniciGuncelle(kuid, { sinif: n }); toast(`${n}. sınıfa geçildi.`); } catch (e) { toast("Olmadı: " + e.message); } adminSayfasi(kuid); },
   adminAktar: async (kuid) => {
     const hedef = document.getElementById("hedef").value, ad = document.getElementById("hedef").selectedOptions[0].textContent;
