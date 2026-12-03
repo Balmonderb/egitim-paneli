@@ -6,7 +6,7 @@ export const DEMO = !cfg.apiKey || cfg.apiKey.startsWith("BURAYA");
 const BOS = () => ({
   kullaniciAdi: "", foto: "", arka: { tema: "varsayilan", foto: "" }, sinif: 11,
   veliPin: "", sinavlar: [], yanlislar: [], kendiSorular: [], kendiBilgiler: [],
-  ilerleme: {}, plan: {}, girisler: [], gorulenDuyurular: [], olusturma: new Date().toISOString()
+  ilerleme: {}, plan: {}, girisler: [], gorulenDuyurular: [], xp: 0, kartlar: {}, oyunlar: [], rekorlar: {}, enIyiSeri: 0, olusturma: new Date().toISOString()
 });
 
 let fb = null, uid = null, veri = null, kayitZamanlayici = null;

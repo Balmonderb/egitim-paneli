@@ -17,7 +17,8 @@ const IKON = {
   arti: '<path d="M12 5v14M5 12h14"/>',
   cop: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
   kalem: '<path d="M4 20h4L20 8l-4-4L4 16z"/>',
-  oynat: '<path d="M8 5v14l11-7z" fill="#fff" stroke="none"/>'
+  oynat: '<path d="M8 5v14l11-7z" fill="#fff" stroke="none"/>',
+  oyun: '<rect x="3" y="5" width="12" height="15" rx="2"/><path d="M9 3h10a2 2 0 012 2v13"/>'
 };
 const ik = (n, s = 22) => `<svg aria-hidden="true" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${IKON[n]}</svg>`;
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -74,7 +75,7 @@ function ust(baslik, geri = "#/", ek = "") {
   return `<div class="ust"><a class="ikon-btn" href="${geri}" aria-label="Geri">${ik("geri")}</a><div class="baslik"><h1>${esc(baslik)}</h1></div>${ek}</div>`;
 }
 function nav(aktif) {
-  const o = [["#/", "ev", "Ana Sayfa"], ["#/hazirlik", "kep", "Hazırlık"], ["#/takvim", "takvim", "Takvim"], ["#/yanlislar", "defter", "Yanlışlar"], ["#/veli", "kisi", "Veli"]];
+  const o = [["#/", "ev", "Ana Sayfa"], ["#/hazirlik", "kep", "Hazırlık"], ["#/oyunlar", "oyun", "Oyunlar"], ["#/takvim", "takvim", "Takvim"], ["#/yanlislar", "defter", "Yanlışlar"], ["#/veli", "kisi", "Veli"]];
   return `<nav class="alt">${o.map(([h, i, a]) => `<a href="${h}" class="${aktif === h ? "aktif" : ""}">${ik(i)}${a}</a>`).join("")}</nav>`;
 }
 function ciz(html, aktif) { app.innerHTML = html + (aktif !== undefined ? nav(aktif) : ""); window.scrollTo(0, 0); }
@@ -153,6 +154,7 @@ function anaSayfa() {
     <div class="sutun"><h2>Derslerim</h2><div class="balonlar">${icerik().dersler.map((x) => balon(x, "#/ders/" + x.id, dersYuzde(x) ? `<br><span class="muted">%${dersYuzde(x)}</span>` : "")).join("")}</div></div>
     <div class="satir" style="gap:10px">
       <a class="kart" href="#/yanlislar" style="flex:1;text-decoration:none;color:inherit"><div class="muted kucuk" style="font-weight:800">Yanlış Defteri</div><div style="font-size:24px;font-weight:900">${v.yanlislar.length}</div><div class="muted kucuk">tekrar edilecek soru</div></a>
+      <a class="kart" href="#/oyunlar" style="flex:1;text-decoration:none;color:inherit"><div class="muted kucuk" style="font-weight:800">Oyunlar</div><div style="font-size:24px;font-weight:900">Sv. ${seviye(v.xp)}</div><div class="muted kucuk">${v.xp || 0} XP</div></a>
       <a class="kart" href="#/takvim" style="flex:1;text-decoration:none;color:inherit"><div class="muted kucuk" style="font-weight:800">Bugünün planı</div><div style="font-weight:900;margin-top:4px">${plan.length ? plan.map((p) => esc(dersBul(p)?.ad || p)).join(", ") : "Plan yok"}</div></a>
     </div>
     ${icerik().not ? `<p class="muted kucuk">${esc(icerik().not)}</p>` : ""}
@@ -202,7 +204,9 @@ function konuSayfasi(tid, sekme = "bilgi") {
       <button class="${sekme === "bilgi" ? "aktif" : ""}" onclick="EP.konu('${tid}','bilgi')">Bilgiler</button>
       <button class="${sekme === "soru" ? "aktif" : ""}" onclick="EP.konu('${tid}','soru')">Sorular (${qs.length})</button>
       <button class="${sekme === "video" ? "aktif" : ""}" onclick="EP.konu('${tid}','video')">Video</button>
-    </div><div class="sutun" id="ic">${ic}</div></div>`, "#/");
+    </div>
+    <div class="satir" style="gap:8px"><button class="btn kucuk ikincil" style="flex:1" onclick="EP.oyunBasla('kart','k:${tid}')">Kartlar</button><button class="btn kucuk ikincil" style="flex:1" onclick="EP.oyunBasla('dy','k:${tid}')">Doğru mu?</button><button class="btn kucuk ikincil" style="flex:1" onclick="EP.oyunBasla('es','k:${tid}')">Eşleştir</button></div>
+    <div class="sutun" id="ic">${ic}</div></div>`, "#/");
 }
 
 function soruKarti(s, no, testte = false) {
@@ -380,6 +384,7 @@ async function veli() {
       <div class="cubuklar">${gunluk.map((x) => `<div><span style="font-weight:900;color:var(--ink)">${x.n || ""}</span><span class="c" style="height:${(x.n / enCok) * 80}px;${x.n ? "" : "background:var(--line)"}"></span>${x.t.getDate()}</div>`).join("")}</div></div>
     <div class="kart sutun"><h3>Derslere göre</h3>${icerik().dersler.map((d) => { const p = tumKonular(d).reduce((a, k) => { const q = konuIlerleme(k.id); return { d: a.d + q.d, y: a.y + q.y }; }, { d: 0, y: 0 });
       return `<div class="sutun" style="gap:4px"><div class="satir arasi kucuk"><b>${esc(d.ad)}</b><span class="muted">${p.d} D · ${p.y} Y · konu %${dersYuzde(d)}</span></div><div class="ilerleme"><span style="width:${dersYuzde(d)}%"></span></div></div>`; }).join("")}</div>
+    <div class="kart sutun"><h3>Oyunlar</h3><div class="kucuk">Seviye <b>${seviye(v.xp)}</b> (${v.xp || 0} XP) · Son 7 günde <b>${(v.oyunlar || []).filter((o) => Date.now() - new Date(o.t) < 7 * 864e5).length}</b> oyun · Toplam <b>${(v.oyunlar || []).length}</b> oyun · Öğrenilen kart <b>${Object.values(v.kartlar || {}).filter((d) => d.k >= 3).length}</b></div></div>
     <div class="kart sutun"><h3>Diğer</h3><div class="kucuk">Yanlış Defteri'nde <b>${v.yanlislar.length}</b> soru · Eklenen sınav <b>${v.sinavlar.length}</b> · Eklenen soru <b>${v.kendiSorular.length}</b></div></div>
     <div class="kart sutun"><h3>Sınıf</h3><p class="muted kucuk" style="margin:0">Sınıf değişince dersler, konular, sorular ve takvim yeni sınıfa göre gelir. Eski ilerleme silinmez.</p>
       <div class="sekmeler"><button class="${v.sinif === 11 ? "aktif" : ""}" onclick="EP.sinif(11)">11. sınıf</button><button class="${v.sinif === 12 ? "aktif" : ""}" onclick="EP.sinif(12)">12. sınıf</button></div></div>
@@ -415,9 +420,212 @@ function notEkle(tid) {
     St.guncelle((v) => v.kendiBilgiler.push({ id: "n" + Date.now(), tid, metin: t })); m.remove(); konuSayfasi(tid, "bilgi"); });
 }
 
+// ---------- Oyunlar (çevir kartı, doğru/yanlış, eşleştirme) ----------
+let oyun = null, oyunZaman = null;
+const ARALIK = [0, 0, 1, 3, 7, 16]; // Leitner kutusu → kaç gün sonra tekrar
+const XP_SEVIYE = 100;
+const seviye = (xp) => Math.floor((xp || 0) / XP_SEVIYE) + 1;
+const OYUN_TUR = {
+  kart: { ad: "Çevir Kartı", renk: "#3B4BD8", harf: "K", acik: "Soruyu oku, kartı çevir, cevabı gör. Bildiklerin daha seyrek, bilmediklerin daha sık gelir." },
+  dy: { ad: "Doğru mu, Yanlış mı?", renk: "#E2465A", harf: "D/Y", acik: "Sorunun yanında bir cevap çıkar; 5 saniyede doğru mu yanlış mı karar ver. Seri yaptıkça puan katlanır." },
+  es: { ad: "Eşleştirme", renk: "#1E8A5C", harf: "E", acik: "Soldaki soruları sağdaki cevaplarla eşleştir. Ne kadar hızlı, o kadar çok XP." }
+};
+const ROZETLER = [
+  ["İlk oyun", (v) => (v.oyunlar || []).length >= 1],
+  ["100 XP", (v) => (v.xp || 0) >= 100],
+  ["500 XP", (v) => (v.xp || 0) >= 500],
+  ["1000 XP", (v) => (v.xp || 0) >= 1000],
+  ["50 kart öğrendi", (v) => Object.values(v.kartlar || {}).filter((d) => d.k >= 3).length >= 50],
+  ["10'lu seri", (v) => (v.enIyiSeri || 0) >= 10],
+  ["Şimşek (eşleştirme < 30 sn)", (v) => Object.entries(v.rekorlar || {}).some(([k, s]) => k.startsWith("es:") && s < 30)]
+];
+function karistir(a) { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+function kapsamKonular(kp) { if (kp.startsWith("k:")) { const r = konuBul(kp.slice(2)); return r ? [r.k] : []; } const d = dersBul(kp); return d ? tumKonular(d) : []; }
+function kapsamAd(kp) { return kp.startsWith("k:") ? konuBul(kp.slice(2))?.k.ad || "" : dersBul(kp)?.ad || ""; }
+function formulParcalari(k) {
+  const l = [];
+  (k.formul || []).forEach((f, i) => f.split(/\s{3,}/).forEach((p, j) => { const m = p.indexOf(" = "); if (m > 0) l.push({ id: `f:${k.id}:${i}:${j}`, sol: p.slice(0, m).trim(), sag: p.slice(m + 3).trim(), tam: p.trim() }); }));
+  return l;
+}
+function kartListesi(kp) {
+  const l = [];
+  kapsamKonular(kp).forEach((k) => {
+    sorular(k).forEach((s) => l.push({ id: "q:" + s.id, on: s.s, arka: s.c[s.d], ac: s.a || "", sekil: s.sekil, foto: s.foto, konu: k.ad }));
+    formulParcalari(k).forEach((f) => l.push({ id: f.id, on: f.sol + " = ?", arka: f.tam, ac: "", konu: k.ad }));
+  });
+  return l;
+}
+const kartDurum = (id) => (V().kartlar || {})[id] || { k: 0, t: 0 };
+const vadesiGelen = (kp) => kartListesi(kp).filter((c) => kartDurum(c.id).t <= Date.now()).length;
+function oyunBitir(tur, kp, xp, puan) {
+  St.guncelle((v) => { v.xp = (v.xp || 0) + xp; v.oyunlar = [...(v.oyunlar || []), { t: new Date().toISOString(), tur, kp, puan, xp }].slice(-300); });
+}
+function sonucCiz(baslik, alt, xp, ekstra = "") {
+  const v = V(), sv = seviye(v.xp), ilerle = ((v.xp || 0) % XP_SEVIYE);
+  ciz(`<div class="sayfa">${ust("Sonuç", "#/oyunlar")}
+    <div class="kart" style="text-align:center;display:flex;flex-direction:column;gap:8px;align-items:center">
+      <div style="font-size:26px;font-weight:900">${esc(baslik)}</div><div style="font-weight:800">${alt}</div>${ekstra}
+      <div class="rozet" style="background:var(--accent);color:#3D2600;height:34px;font-size:15px">+${xp} XP</div>
+      <div class="muted kucuk" style="font-weight:800">Seviye ${sv} · ${ilerle}/${XP_SEVIYE} XP</div>
+      <div class="ilerleme" style="width:100%"><span style="width:${ilerle}%;background:var(--accent)"></span></div>
+    </div>
+    <button class="btn tam" onclick="EP.oyunBasla('${oyun.tur}','${oyun.kp}')">Tekrar oyna</button>
+    <a class="btn ikincil tam" href="#/oyunlar">Oyunlara dön</a></div>`, "#/oyunlar");
+}
+
+// Oyunlar ana sayfası
+function oyunlarSayfasi(tur) {
+  const v = V(), xp = v.xp || 0, ilerle = xp % XP_SEVIYE;
+  const hafta = (v.oyunlar || []).filter((o) => Date.now() - new Date(o.t) < 7 * 864e5).length;
+  if (tur && OYUN_TUR[tur]) {
+    const o = OYUN_TUR[tur];
+    return ciz(`<div class="sayfa">${ust(o.ad, "#/oyunlar")}<p class="muted" style="margin:0">${o.acik}</p><h2>Ders seç</h2>
+      <div class="balonlar">${icerik().dersler.map((d) => { const n = tur === "kart" ? vadesiGelen(d.id) : 0; const r = (v.rekorlar || {})[tur + ":" + d.id];
+        return `<button class="balon" onclick="EP.oyunBasla('${tur}','${d.id}')"><span class="top" style="background:${d.renk}">${d.kisa}</span><span class="ad">${esc(d.ad)}${tur === "kart" && n ? `<br><span class="muted">${n} kart</span>` : ""}${r !== undefined ? `<br><span class="muted">Rekor: ${tur === "es" ? r + " sn" : r}</span>` : ""}</span></button>`; }).join("")}</div></div>`, "#/oyunlar");
+  }
+  ciz(`<div class="sayfa"><div class="ust">${avatar()}<div class="baslik"><h1>Oyunlar</h1></div><span class="rozet">Seviye ${seviye(xp)}</span></div>
+    <div class="kart sutun" style="gap:6px"><div class="satir arasi"><b>${xp} XP</b><span class="muted kucuk" style="font-weight:800">Sonraki seviyeye ${XP_SEVIYE - ilerle} XP</span></div>
+      <div class="ilerleme"><span style="width:${ilerle}%;background:var(--accent)"></span></div><div class="muted kucuk">Bu hafta ${hafta} oyun oynadın.</div></div>
+    ${Object.entries(OYUN_TUR).map(([k, o]) => `<a class="oyun-sec" href="#/oyunlar/${k}"><span class="ik" style="background:${o.renk}">${o.harf}</span><span><b style="font-size:17px">${o.ad}</b><br><span class="muted kucuk">${o.acik}</span></span></a>`).join("")}
+    <h2>Rozetler</h2><div class="rozetler">${ROZETLER.map(([ad, f]) => `<span class="rozet-k ${f(v) ? "acik" : ""}">${f(v) ? "★" : "☆"} ${esc(ad)}</span>`).join("")}</div>
+  </div>`, "#/oyunlar");
+}
+
+// 1) Çevir kartı – Leitner kutuları
+function kartBaslat(kp) {
+  const hepsi = kartListesi(kp);
+  if (!hepsi.length) return toast("Bu konuda kart yok.");
+  const vadeli = karistir(hepsi).map((c) => ({ c, d: kartDurum(c.id) })).filter((x) => x.d.t <= Date.now()).sort((a, b) => a.d.k - b.d.k).map((x) => x.c);
+  oyun = { tur: "kart", kp, liste: (vadeli.length ? vadeli : karistir(hepsi)).slice(0, 20), i: 0, bildi: 0, tekrar: 0, cevrik: false, serbest: !vadeli.length };
+  kartCiz();
+}
+function kartCiz() {
+  const o = oyun;
+  if (o.i >= o.liste.length) { const xp = o.bildi * 2 + o.tekrar; oyunBitir("kart", o.kp, xp, o.bildi); return sonucCiz("Kartlar bitti!", `${o.bildi} biliyorum · ${o.tekrar} tekrar`, xp); }
+  const c = o.liste[o.i], d = kartDurum(c.id);
+  ciz(`<div class="sayfa">${ust(kapsamAd(o.kp), "#/oyunlar", `<span class="rozet">${o.i + 1}/${o.liste.length}</span>`)}
+    ${o.serbest && o.i === 0 ? `<div class="uyari">Bugünlük tekrar edilecek kart kalmadı; karışık kartlarla devam ediyorsun.</div>` : ""}
+    <div class="kart-sahne" id="sahne"><div class="oyun-kart ${o.cevrik ? "cevrik" : ""}" id="ok" role="button" tabindex="0" aria-label="Kartı çevir">
+      <div class="yuz on"><span class="etiket" style="align-self:flex-start">${esc(c.konu)} · kutu ${d.k}/5</span><div class="kart-metin">${esc(c.on)}</div>
+        ${c.foto ? `<div class="sekil"><img src="${c.foto}" alt="Soru görseli" style="max-width:100%"></div>` : c.sekil ? `<div class="sekil">${sekilCiz(c.sekil)}</div>` : ""}
+        <span class="muted kucuk" style="text-align:center">Çevirmek için dokun</span></div>
+      <div class="yuz arka"><span class="kucuk" style="opacity:.8;font-weight:800">CEVAP</span><div class="kart-cevap">${esc(c.arka)}</div>${c.ac ? `<div class="kucuk" style="opacity:.9;white-space:pre-line;line-height:1.5">${esc(c.ac)}</div>` : ""}</div>
+    </div></div>
+    <p class="muted kucuk" style="text-align:center;margin:0">Sağa kaydır: Biliyorum · Sola kaydır: Tekrar</p>
+    <div class="satir"><button class="btn cizgi" style="flex:1" onclick="EP.kartKarar(false)">Tekrar</button><button class="btn" style="flex:1;background:var(--ok);color:#fff" onclick="EP.kartKarar(true)">Biliyorum</button></div>
+  </div>`, "#/oyunlar");
+  kaydirmaBagla(document.getElementById("ok"), document.getElementById("sahne"));
+}
+function kaydirmaBagla(el, sahne) {
+  let x0 = null, dx = 0, oynadi = false;
+  el.addEventListener("pointerdown", (e) => { x0 = e.clientX; dx = 0; oynadi = false; sahne.style.transition = "none"; });
+  el.addEventListener("pointermove", (e) => { if (x0 === null) return; dx = e.clientX - x0; if (Math.abs(dx) > 8) { oynadi = true; sahne.style.transform = `translateX(${dx}px) rotate(${dx / 25}deg)`; } });
+  const bitir = () => {
+    if (x0 === null) return; x0 = null; sahne.style.transition = "transform .2s";
+    if (Math.abs(dx) > 90) return EP.kartKarar(dx > 0);
+    sahne.style.transform = "";
+    if (!oynadi) { oyun.cevrik = !oyun.cevrik; el.classList.toggle("cevrik", oyun.cevrik); }
+  };
+  el.addEventListener("pointerup", bitir);
+  el.addEventListener("pointerleave", () => { if (x0 !== null && oynadi) bitir(); });
+  el.addEventListener("pointercancel", () => { x0 = null; sahne.style.transform = ""; });
+  el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); oyun.cevrik = !oyun.cevrik; el.classList.toggle("cevrik", oyun.cevrik); } });
+}
+function kartKarar(bildi) {
+  const o = oyun; if (!o || o.tur !== "kart" || o.i >= o.liste.length) return;
+  const c = o.liste[o.i];
+  St.guncelle((v) => { v.kartlar = v.kartlar || {}; const d = v.kartlar[c.id] || { k: 0, t: 0 }; d.k = bildi ? Math.min(5, d.k + 1) : 1; d.t = Date.now() + ARALIK[d.k] * 864e5; v.kartlar[c.id] = d; });
+  bildi ? o.bildi++ : o.tekrar++; o.i++; o.cevrik = false; kartCiz();
+}
+
+// 2) Doğru mu, yanlış mı? – 5 saniyelik, seri çarpanlı
+function dyBaslat(kp) {
+  const qs = kapsamKonular(kp).flatMap((k) => sorular(k).map((s) => ({ ...s, konu: k.ad }))).filter((s) => s.c.length >= 2);
+  if (qs.length < 3) return toast("Bu konuda yeterli soru yok; dersin tamamıyla oyna.");
+  const liste = karistir(qs).slice(0, 10).map((s) => { const dogru = Math.random() < 0.5; const yl = s.c.map((_, i) => i).filter((i) => i !== s.d); return { s, cevap: s.c[dogru ? s.d : yl[Math.floor(Math.random() * yl.length)]], dogru }; });
+  oyun = { tur: "dy", kp, liste, i: 0, puan: 0, seri: 0, enSeri: 0, dogruSay: 0, kilit: false };
+  dyCiz();
+}
+function dyCiz() {
+  clearInterval(oyunZaman); const o = oyun;
+  if (o.i >= o.liste.length) {
+    const xp = Math.max(2, Math.round(o.puan / 5)), key = "dy:" + o.kp, eski = (V().rekorlar || {})[key] || 0, yeni = o.puan > eski;
+    St.guncelle((v) => { v.rekorlar = v.rekorlar || {}; if (yeni) v.rekorlar[key] = o.puan; v.enIyiSeri = Math.max(v.enIyiSeri || 0, o.enSeri); });
+    oyunBitir("dy", o.kp, xp, o.puan);
+    return sonucCiz(`${o.puan} puan`, `${o.dogruSay}/${o.liste.length} doğru · en uzun seri ${o.enSeri}`, xp, yeni ? `<div style="color:var(--ok);font-weight:900">Yeni rekor!</div>` : `<div class="muted kucuk">Rekor: ${eski}</div>`);
+  }
+  const x = o.liste[o.i], carpan = 1 + Math.floor(o.seri / 3);
+  o.kilit = false;
+  ciz(`<div class="sayfa">${ust(kapsamAd(o.kp), "#/oyunlar", `<span class="rozet">${o.i + 1}/${o.liste.length}</span>`)}
+    <div class="satir arasi"><span style="font-weight:900;font-size:20px">${o.puan} puan</span><span class="rozet" style="background:${o.seri >= 3 ? "var(--accent)" : "var(--soft)"};color:${o.seri >= 3 ? "#3D2600" : "var(--ink)"}">Seri ${o.seri} · ×${carpan}</span></div>
+    <div class="sure"><span id="sb"></span></div>
+    <div class="soru" id="dyk"><span class="etiket" style="align-self:flex-start">${esc(x.s.konu)}</span><div class="metin">${esc(x.s.s)}</div>
+      ${x.s.foto ? `<div class="sekil"><img src="${x.s.foto}" alt="Soru görseli" style="max-width:100%"></div>` : x.s.sekil ? `<div class="sekil">${sekilCiz(x.s.sekil)}</div>` : ""}
+      <div class="dy-cevap">Cevap: <b>${esc(x.cevap)}</b></div><div id="dyg" class="dy-geri" hidden></div></div>
+    <div class="satir"><button class="btn dy-btn yanlis" onclick="EP.dy(false)">✗ Yanlış</button><button class="btn dy-btn dogru" onclick="EP.dy(true)">✓ Doğru</button></div>
+  </div>`, "#/oyunlar");
+  const t0 = Date.now(), sb = document.getElementById("sb");
+  oyunZaman = setInterval(() => { const g = (Date.now() - t0) / 5000; if (sb) sb.style.width = Math.max(0, 100 - g * 100) + "%"; if (g >= 1) { clearInterval(oyunZaman); dyCevap(null); } }, 50);
+}
+function dyCevap(c) {
+  const o = oyun; if (!o || o.tur !== "dy" || o.kilit) return; o.kilit = true; clearInterval(oyunZaman);
+  const x = o.liste[o.i], ok = c === x.dogru;
+  if (ok) { o.seri++; o.enSeri = Math.max(o.enSeri, o.seri); o.dogruSay++; o.puan += 10 * (1 + Math.floor((o.seri - 1) / 3)); } else o.seri = 0;
+  const g = document.getElementById("dyg");
+  if (g) { g.hidden = false; g.style.background = ok ? "color-mix(in srgb,var(--ok) 15%,transparent)" : "color-mix(in srgb,var(--bad) 15%,transparent)"; g.style.color = ok ? "var(--ok)" : "var(--bad)";
+    g.textContent = (c === null ? "Süre doldu! " : ok ? "Doğru! " : "Olmadı. ") + (x.dogru ? "Bu cevap doğruydu." : "Doğru cevap: " + x.s.c[x.s.d]); }
+  document.querySelectorAll(".dy-btn").forEach((b) => (b.disabled = true));
+  setTimeout(() => { o.i++; dyCiz(); }, ok ? 700 : 1800);
+}
+
+// 3) Eşleştirme – 4 çift, süreli
+function esCiftleri(kp) {
+  const l = [];
+  kapsamKonular(kp).forEach((k) => {
+    sorular(k).forEach((s) => { if (!s.sekil && !s.foto && s.s.length <= 110 && s.c[s.d].length <= 40) l.push({ id: s.id, sol: s.s, sag: s.c[s.d] }); });
+    formulParcalari(k).forEach((f) => { if (f.sol.length <= 30 && f.sag.length <= 30) l.push({ id: f.id, sol: f.sol + " = ?", sag: f.sag }); });
+  });
+  return l;
+}
+function esBaslat(kp) {
+  let l = esCiftleri(kp);
+  if (l.length < 4 && kp.startsWith("k:")) { const r = konuBul(kp.slice(2)); if (r) l = l.concat(esCiftleri(r.d.id).filter((x) => !l.some((y) => y.id === x.id))); }
+  const sec = [], gor = new Set();
+  for (const x of karistir(l)) { if (gor.has(x.sag)) continue; gor.add(x.sag); sec.push(x); if (sec.length === 4) break; }
+  if (sec.length < 4) return toast("Eşleştirme için yeterli kart yok.");
+  oyun = { tur: "es", kp, ciftler: sec, sag: karistir(sec), secili: null, bitti: [], hata: 0, t0: Date.now() };
+  esCiz();
+  clearInterval(oyunZaman);
+  oyunZaman = setInterval(() => { const e = document.getElementById("es-sure"); if (e && oyun?.tur === "es") e.textContent = Math.floor((Date.now() - oyun.t0) / 1000); }, 500);
+}
+function esCiz() {
+  const o = oyun, id = (s) => s.replace(/'/g, "\\'");
+  ciz(`<div class="sayfa">${ust(kapsamAd(o.kp), "#/oyunlar", `<span class="rozet">${o.bitti.length}/4</span>`)}
+    <p class="muted kucuk" style="margin:0">Soldan bir soru, sağdan cevabını seç.</p>
+    <div class="es-izgara"><div class="sutun" style="gap:10px">${o.ciftler.map((c) => `<button class="es-kart ${o.bitti.includes(c.id) ? "tamam" : ""} ${o.secili === c.id ? "secili" : ""}" ${o.bitti.includes(c.id) ? "disabled" : ""} onclick="EP.esSol('${id(c.id)}')">${esc(c.sol)}</button>`).join("")}</div>
+      <div class="sutun" style="gap:10px">${o.sag.map((c) => `<button class="es-kart sag ${o.bitti.includes(c.id) ? "tamam" : ""}" data-id="${esc(c.id)}" ${o.bitti.includes(c.id) ? "disabled" : ""} onclick="EP.esSag('${id(c.id)}',this)">${esc(c.sag)}</button>`).join("")}</div></div>
+    <div class="satir arasi"><span class="kucuk" style="font-weight:800">Süre <b id="es-sure">${Math.floor((Date.now() - o.t0) / 1000)}</b> sn</span><span class="kucuk" style="font-weight:800">Hata <b>${o.hata}</b></span></div>
+  </div>`, "#/oyunlar");
+}
+function esSag(id, btn) {
+  const o = oyun; if (!o || o.tur !== "es") return;
+  if (!o.secili) return toast("Önce soldan bir soru seç.");
+  if (id !== o.secili) { o.hata++; btn.classList.remove("hata"); void btn.offsetWidth; btn.classList.add("hata"); const h = document.querySelector(".satir.arasi b:last-child"); if (h) h.textContent = o.hata; return; }
+  o.bitti.push(id); o.secili = null;
+  if (o.bitti.length < 4) return esCiz();
+  clearInterval(oyunZaman);
+  const sure = Math.max(1, Math.round((Date.now() - o.t0) / 1000)), xp = Math.max(5, 25 - o.hata * 3 - Math.floor(sure / 10)), key = "es:" + o.kp, eski = (V().rekorlar || {})[key], yeni = eski === undefined || sure < eski;
+  St.guncelle((v) => { v.rekorlar = v.rekorlar || {}; if (yeni) v.rekorlar[key] = sure; });
+  oyunBitir("es", o.kp, xp, sure);
+  sonucCiz(`${sure} saniye`, `4 eşleşme · ${o.hata} hata`, xp, yeni ? `<div style="color:var(--ok);font-weight:900">Yeni rekor!</div>` : `<div class="muted kucuk">Rekor: ${eski} sn</div>`);
+}
+function oyunBasla(tur, kp) { clearInterval(oyunZaman); ({ kart: kartBaslat, dy: dyBaslat, es: esBaslat })[tur]?.(kp); }
+
 // ---------- Global eylemler (HTML'den çağrılır) ----------
 window.EP = {
   konu: (t, s) => konuSayfasi(t, s),
+  oyunBasla, kartKarar, dy: dyCevap, esSag,
+  esSol: (id) => { if (!oyun || oyun.tur !== "es") return; oyun.secili = id; esCiz(); },
   cevap: cevapla,
   soruForm, notEkle,
   notSil: (id) => { const b = V().kendiBilgiler.find((x) => x.id === id); St.guncelle((v) => (v.kendiBilgiler = v.kendiBilgiler.filter((x) => x.id !== id))); konuSayfasi(b.tid, "bilgi"); },
@@ -439,6 +647,7 @@ window.EP = {
 
 // ---------- Yönlendirme ----------
 function yonlendir() {
+  clearInterval(oyunZaman);
   const p = location.hash.replace(/^#\/?/, "").split("/");
   if (p[0] !== "veli") veliAcik = veliAcik && p[0] === "veli";
   switch (p[0]) {
@@ -450,6 +659,7 @@ function yonlendir() {
     case "veli": return veli();
     case "profil": return profil();
     case "duyurular": return duyuruSayfasi();
+    case "oyunlar": return oyunlarSayfasi(p[1]);
     default: return anaSayfa();
   }
 }
